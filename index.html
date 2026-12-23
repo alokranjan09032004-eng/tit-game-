@@ -288,7 +288,7 @@
           <button id="host-btn" type="button" class="btn-pop flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider">
             ➕ Create Room
           </button>
-          <input id="join-code-input" type="text" maxlength="10" placeholder="Code e.g. TIT-4821" class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-slate-300 text-slate-900 font-bold text-xs uppercase text-center outline-none focus:border-sky-500" />
+          <input id="join-code-input" type="text" maxlength="20" placeholder="Code e.g. TIT-A1B2C3D4E5F6" class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-slate-300 text-slate-900 font-bold text-xs uppercase text-center outline-none focus:border-sky-500" />
           <button id="join-btn" type="button" class="btn-pop py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs uppercase tracking-wider">
             🔗 Join
           </button>
@@ -1257,40 +1257,33 @@
         return;
       }
       mpIsHost = true;
-      mpRoomCode = 'TIT-' + Math.floor(1000 + Math.random() * 9000);
+      mpConnected = false;
+
+      mpRoomCode = 'TIT-' +
+        crypto.randomUUID()
+          .replace(/-/g, '')
+          .substring(0, 12)
+          .toUpperCase();
+
       setMpStatus(`Creating room ${mpRoomCode}...`, false);
+
       if (peer) peer.destroy();
+
       peer = new Peer(mpRoomCode, {
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:openrelay.metered.ca:80' },
-            {
-              urls: 'turn:openrelay.metered.ca:80',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            },
-            {
-              urls: 'turn:openrelay.metered.ca:443',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            },
-            {
-              urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            }
-          ]
-        }
+        debug: 3
       });
+
       peer.on('open', id => {
-        setMpStatus(`Room Ready: ${id} (Share this code!)`, true);
+        setMpStatus(`Room Ready: ${id}`, true);
       });
-      peer.on('connection', conn => setupMpConnection(conn));
-      peer.on('error', err => setMpStatus(`Error: ${err.type}`, false));
+
+      peer.on('connection', conn => {
+        setupMpConnection(conn);
+      });
+
+      peer.on('error', err => {
+        setMpStatus(`Room error: ${err.type}`, false);
+      });
     });
 
     document.getElementById('join-btn').addEventListener('click', () => {
@@ -1304,207 +1297,30 @@
         return;
       }
       mpIsHost = false;
+      mpConnected = false;
+
       setMpStatus(`Joining ${code}...`, false);
+
       if (peer) peer.destroy();
-      peer = new Peer({
-        debug: 1,
-        config: {
-          iceServers: [
-            { urls: 'stun:stun.l.google.com:19302' },
-            { urls: 'stun:stun1.l.google.com:19302' },
-            { urls: 'stun:stun2.l.google.com:19302' },
-            { urls: 'stun:openrelay.metered.ca:80' },
-            {
-              urls: 'turn:openrelay.metered.ca:80',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            },
-            {
-              urls: 'turn:openrelay.metered.ca:443',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            },
-            {
-              urls: 'turn:openrelay.metered.ca:443?transport=tcp',
-              username: 'openrelayproject',
-              credential: 'openrelayproject'
-            }
-          ]
-        }
-      });
-      peer.on('open', () => {
-        const conn = peer.connect(code, { reliable: true });
-        setupMpConnection(conn);
-        conn.on('error', err => {
-          setMpStatus(`Connection error: ${err.type || err}`, false);
+
+      try {
+        peer = new Peer(mpRoomCode, {
+          debug: 3
         });
-        setTimeout(() => {
-          if (!mpConnected) {
-            setMpStatus(`Still couldn't connect to "${code}". Check that the host tab is open and try again (or disable VPN/firewall).`, false);
-          }
-        }, 12000);
-      });
-      peer.on('error', err => {
-        if (err.type === 'peer-unavailable') {
-          setMpStatus(`Room "${code}" not found! Make sure your friend has clicked Create Room and kept their tab open (use a 2nd tab to test).`, false);
-        } else {
-          setMpStatus(`Could not join: ${err.type}`, false);
-        }
-      });
-    });
 
-    document.getElementById('copy-room-btn').addEventListener('click', () => {
-      const ta = document.createElement('textarea');
-      ta.value = mpRoomCode;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast(`📋 Copied room code: ${mpRoomCode}`, 'bg-emerald-600 text-white');
-    });
+        peer.on('open', id => {
+          setMpStatus(`Room Ready: ${id}`, true);
+        });
 
-    const guards = [
-      createGuard(-8.5, 13.5, [[-9.5, 13.5], [-4.5, 10.5], [-10.5, 5.5]]),
-      createGuard(8.5, 13.5, [[9.5, 13.5], [4.5, 10.5], [10.5, 5.5]]),
-      createGuard(0, -1, [[-9, -2], [9, -2], [11, -14], [-11, -14]])
-    ];
+        peer.on('connection', conn => {
+          setupMpConnection(conn);
+        });
 
-    // Thrown Samosa Projectiles
-    const projectiles = [];
-
-    // =========================================================================
-    // MODE CONFIGS, CAMERA MODES & GAME STATE
-    // =========================================================================
-    const MODE_CONFIGS = {
-      easy: {
-        name: 'Easy', time: 65, guardSpeed: 3.7, activeGuards: 2, gateCloseSpan: 45,
-        desc: 'Relaxed 65s timer, slower guards & fewer patrols.'
-      },
-      medium: {
-        name: 'Medium', time: 45, guardSpeed: 5.2, activeGuards: 3, gateCloseSpan: 28,
-        desc: 'Balanced 45s timer, normal guard patrol & speed.'
-      },
-      hard: {
-        name: 'Hard', time: 30, guardSpeed: 6.7, activeGuards: 3, gateCloseSpan: 20,
-        desc: 'Intense 30s timer, fast aggressive guards & rapid gate swing.'
-      },
-      bihari: {
-        name: 'Bihari Mode', time: 90, guardSpeed: 4.0, activeGuards: 3, gateCloseSpan: 999,
-        desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎'
-      },
-      arena: {
-        name: 'Battle Arena', time: 999, guardSpeed: 4.5, activeGuards: 0, gateCloseSpan: 999,
-        desc: '⚔️ 1v1 PvP Arena! Fight your friend with blaster shots inside the TIT Courtyard.'
-      }
-    };
-    const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
-    let selectedMode = 'medium';
-    let camModeIdx = 0;
-
-    let myHp = 100;
-    let enemyHp = 100;
-    let myArenaKills = 0;
-    let friendArenaKills = 0;
-    let TOTAL_TIME = 45;
-    let gameState = 'menu'; // 'menu' | 'playing' | 'roam' | 'ended'
-    let timeLeft = TOTAL_TIME;
-    let stamina = 100;
-    let ammo = 5;
-    let score = 68; // Attendance %
-    let bonks = 0;
-    let memesFound = 0;
-    let gateClosed = false;
-    let speedBoostTimer = 0;
-    let muzzleFlashTimer = 0;
-
-    let playerVelY = 0;
-    let onGround = true;
-    let playerYaw = Math.PI; // Facing -Z (toward gate)
-    let camYaw = Math.PI;
-    let camPitch = 0.28; // Vertical look angle (radians)
-    let isPointerLocked = false;
-    let stepTimer = 0;
-    let activeMemeNear = null;
-
-    // Reusable vectors for standard camera-relative movement
-    const camForward = new THREE.Vector3();
-    const camRight = new THREE.Vector3();
-    const moveDir = new THREE.Vector3();
-    const worldUp = new THREE.Vector3(0, 1, 0);
-
-    const keys = {};
-    window.addEventListener('keydown', e => {
-      keys[e.code] = true;
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
-        e.preventDefault();
-      }
-      if (gameState !== 'playing' && gameState !== 'roam') return;
-      if (e.code === 'Space' && onGround) {
-        playerVelY = 8.2;
-        onGround = false;
-      }
-      if (e.code === 'KeyF') fireAction();
-      if (e.code === 'KeyE') tryInteract();
-      if (e.code === 'KeyC') cycleCameraMode();
-    });
-    window.addEventListener('keyup', e => { keys[e.code] = false; });
-
-    // Pointer Lock Mouse-Look + Click-and-Drag Fallback + Touch Look
-    let dragging = false, lastMX = 0, lastMY = 0, downX = 0, downY = 0;
-    const MOUSE_SENS = 0.0026;
-    const DRAG_SENS = 0.0055;
-    const PITCH_MIN = -0.35; // Look slightly up
-    const PITCH_MAX = 1.05;  // Look down
-
-    function updateLockHint() {
-      const hint = document.getElementById('lock-hint');
-      if (!hint) return;
-      const inPlay = (gameState === 'playing' || gameState === 'roam');
-      hint.classList.toggle('hidden', !inPlay || isPointerLocked);
-    }
-
-    document.addEventListener('pointerlockchange', () => {
-      isPointerLocked = (document.pointerLockElement === canvas);
-      updateLockHint();
-    });
-
-    canvas.addEventListener('mousedown', e => {
-      if (e.button !== 0) return;
-      const inPlay = (gameState === 'playing' || gameState === 'roam');
-      if (!inPlay) return;
-
-      if (isPointerLocked) {
-        if (selectedMode === 'bihari') fireAction();
-        return;
-      }
-
-      // Request pointer lock on click during gameplay
-      if (canvas.requestPointerLock) {
-        try { canvas.requestPointerLock(); } catch (_) {}
-      }
-      dragging = true;
-      lastMX = downX = e.clientX;
-      lastMY = downY = e.clientY;
-    });
-
-    window.addEventListener('mouseup', e => {
-      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && selectedMode === 'bihari' && (gameState === 'playing' || gameState === 'roam')) {
-        fireAction();
-      }
-      dragging = false;
-    });
-
-    window.addEventListener('mousemove', e => {
-      const inPlay = (gameState === 'playing' || gameState === 'roam');
-      if (!inPlay) return;
-      if (isPointerLocked) {
-        camYaw -= e.movementX * MOUSE_SENS;
-        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + e.movementY * MOUSE_SENS));
-      } else if (dragging) {
-        camYaw -= (e.clientX - lastMX) * DRAG_SENS;
-        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (e.clientY - lastMY) * DRAG_SENS));
-        lastMX = e.clientX;
-        lastMY = e.clientY;
+        peer.on('error', err => {
+          setMpStatus(`Room error: ${err.type}`, false);
+        });
+      } catch (e) {
+        setMpStatus('Online multiplayer is blocked in this preview iframe. Open on GitHub Pages to play with friends!', false);
       }
     });
 
@@ -1517,35 +1333,35 @@
         touchLookId = t.identifier;
         lastTX = t.clientX;
         lastTY = t.clientY;
-      }
-    }, { passive: true });
-    canvas.addEventListener('touchmove', e => {
-      if (touchLookId === null) return;
-      for (let i = 0; i < e.touches.length; i++) {
-        const t = e.touches[i];
-        if (t.identifier === touchLookId) {
-          camYaw -= (t.clientX - lastTX) * DRAG_SENS;
-          camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (t.clientY - lastTY) * DRAG_SENS));
-          lastTX = t.clientX;
-          lastTY = t.clientY;
-          break;
-        }
-      }
-    }, { passive: true });
-    canvas.addEventListener('touchend', e => {
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === touchLookId) touchLookId = null;
-      }
-    }, { passive: true });
+      if (peer) peer.destroy();
 
-    // Touch controls
-    document.querySelectorAll('.touch-btn[data-key]').forEach(btn => {
-      const k = btn.dataset.key;
-      const down = e => { e.preventDefault(); keys[k] = true; if (k === 'Space' && onGround) { playerVelY = 8.2; onGround = false; } };
-      const up = e => { e.preventDefault(); keys[k] = false; };
-      btn.addEventListener('touchstart', down); btn.addEventListener('mousedown', down);
-      btn.addEventListener('touchend', up); btn.addEventListener('mouseup', up);
-      btn.addEventListener('mouseleave', up);
+      try {
+        peer = new Peer({
+          debug: 3
+        });
+
+        peer.on('open', () => {
+          const conn = peer.connect(code, {
+            reliable: true
+          });
+
+          setupMpConnection(conn);
+
+          conn.on('error', err => {
+            setMpStatus(`Connection error: ${err.type}`, false);
+          });
+        });
+
+        peer.on('error', err => {
+          if (err.type === 'peer-unavailable') {
+            setMpStatus(`Room "${code}" not found! Check the code and make sure the host tab is open.`, false);
+          } else {
+            setMpStatus(`Join error: ${err.type}`, false);
+          }
+        });
+      } catch (e) {
+        setMpStatus('Online multiplayer is blocked in this preview iframe. Open on GitHub Pages to play with friends!', false);
+      }
     });
     document.getElementById('touch-e').addEventListener('click', () => tryInteract());
     document.getElementById('touch-f').addEventListener('click', () => fireAction());
