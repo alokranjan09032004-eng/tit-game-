@@ -6,7 +6,7 @@
   <title>TIT Gate Dash: Bhopal Edition</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Anton&display=swap" rel="stylesheet">
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
@@ -281,14 +281,14 @@
         </button>
       </div>
 
-      <!-- 2-Player Online Multiplayer (PeerJS) -->
+      <!-- 2-Player Online Multiplayer (MQTT) -->
       <div class="mt-4 pt-4 border-t border-slate-300/70">
         <div class="text-[11px] font-black uppercase tracking-wider text-slate-600 mb-2">🌐 Play Online With a Friend (2-Player)</div>
         <div class="flex flex-col sm:flex-row gap-2">
           <button id="host-btn" type="button" class="btn-pop flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider">
             ➕ Create Room
           </button>
-          <input id="join-code-input" type="text" maxlength="20" placeholder="Code e.g. TIT-A1B2C3D4E5F6" class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-slate-300 text-slate-900 font-bold text-xs uppercase text-center outline-none focus:border-sky-500" />
+          <input id="join-code-input" type="text" maxlength="10" placeholder="Code e.g. TIT-4821" class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-slate-300 text-slate-900 font-bold text-xs uppercase text-center outline-none focus:border-sky-500" />
           <button id="join-btn" type="button" class="btn-pop py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs uppercase tracking-wider">
             🔗 Join
           </button>
@@ -1167,105 +1167,8 @@
     scene.add(player);
 
     // =========================================================================
-    // GAME STATE, MODES, GUARDS & CONTROLS
+    // 2-PLAYER ONLINE MULTIPLAYER (MQTT relay)
     // =========================================================================
-    const MODE_CONFIGS = {
-      easy: { name: 'Easy', time: 65, gateCloseSpan: 65, activeGuards: 2, guardSpeed: 3.8, desc: 'Relaxed 65s timer, fewer & slower security guards.' },
-      medium: { name: 'Medium', time: 45, gateCloseSpan: 45, activeGuards: 3, guardSpeed: 5.0, desc: 'Balanced 45s timer, normal guard patrol & speed.' },
-      hard: { name: 'Hard', time: 30, gateCloseSpan: 30, activeGuards: 4, guardSpeed: 6.4, desc: 'Fast 30s gate closing & aggressive guards!' },
-      bihari: { name: 'Bihari', time: 999, gateCloseSpan: 999, activeGuards: 4, guardSpeed: 3.5, desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎' },
-      arena: { name: 'Arena', time: 999, gateCloseSpan: 999, activeGuards: 0, guardSpeed: 4.5, desc: '1v1 Battle Arena in the courtyard! 100 HP, blaster & KO scoring.' }
-    };
-
-    const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
-    let camModeIdx = 0;
-
-    let selectedMode = 'medium';
-    let gameState = 'menu'; // 'menu' | 'playing' | 'roam' | 'ended'
-    let TOTAL_TIME = 45;
-    let timeLeft = 45;
-    let stamina = 100;
-    let ammo = 5;
-    let score = 68;
-    let bonks = 0;
-    let memesFound = 0;
-    let gateClosed = false;
-    let speedBoostTimer = 0;
-    let muzzleFlashTimer = 0;
-    let stepTimer = 0;
-    let activeMemeNear = null;
-
-    // Arena PvP state
-    let myHp = 100;
-    let enemyHp = 100;
-    let myArenaKills = 0;
-    let friendArenaKills = 0;
-
-    // Player physics & camera vectors
-    let playerYaw = Math.PI;
-    let camYaw = Math.PI;
-    let camPitch = 0.28;
-    let playerVelY = 0;
-    let onGround = true;
-    const camForward = new THREE.Vector3();
-    const camRight = new THREE.Vector3();
-    const moveDir = new THREE.Vector3();
-    const worldUp = new THREE.Vector3(0, 1, 0);
-
-    const projectiles = [];
-    const guards = [
-      createGuard(-8.8, 12.5, [[-8.8, 12.5], [-8.8, 3.0], [-4.0, 3.0]]),
-      createGuard(8.8, 12.5, [[8.8, 12.5], [8.8, 3.0], [4.0, 3.0]]),
-      createGuard(-12, -8, [[-12, -8], [12, -8]]),
-      createGuard(0, -21, [[-10, -21], [10, -21]])
-    ];
-
-    const keys = {};
-    window.addEventListener('keydown', e => {
-      keys[e.code] = true;
-      if (gameState !== 'playing' && gameState !== 'roam') return;
-      if (e.code === 'Space' && onGround) {
-        playerVelY = 8.8;
-        onGround = false;
-      } else if (e.code === 'KeyF') {
-        fireAction();
-      } else if (e.code === 'KeyE') {
-        tryInteract();
-      } else if (e.code === 'KeyC') {
-        cycleCameraMode();
-      }
-    });
-    window.addEventListener('keyup', e => { keys[e.code] = false; });
-
-    function updateLockHint() {
-      const hint = document.getElementById('lock-hint');
-      if (!hint) return;
-      const show = (gameState === 'playing' || gameState === 'roam') && document.pointerLockElement !== canvas && !('ontouchstart' in window);
-      hint.classList.toggle('hidden', !show);
-    }
-
-    canvas.addEventListener('click', () => {
-      if (gameState !== 'playing' && gameState !== 'roam') return;
-      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
-        try { canvas.requestPointerLock(); } catch (_) {}
-      } else if (selectedMode === 'bihari' || selectedMode === 'arena') {
-        fireAction();
-      }
-    });
-
-    document.addEventListener('pointerlockchange', updateLockHint);
-    window.addEventListener('mousemove', e => {
-      if (gameState !== 'playing' && gameState !== 'roam') return;
-      if (document.pointerLockElement === canvas) {
-        camYaw -= e.movementX * 0.0028;
-        camPitch = Math.max(-0.35, Math.min(0.95, camPitch + e.movementY * 0.0022));
-      }
-    });
-
-    // =========================================================================
-    // 2-PLAYER ONLINE MULTIPLAYER (PeerJS WebRTC)
-    // =========================================================================
-    let peer = null;
     let mpConn = null;
     let mpConnected = false;
     let mpIsHost = false;
@@ -1347,84 +1250,292 @@
       if (isBullet) AudioSys.gunshot(); else AudioSys.bonk();
     }
 
-    document.getElementById('host-btn').addEventListener('click', () => {
-      if (typeof Peer === 'undefined') {
-        setMpStatus('PeerJS failed to load. Check internet connection.', false);
-        return;
+    // Messages go through a free public MQTT relay over secure WebSocket,
+    // so it works across Wi-Fi, hotspot and mobile data without a TURN server.
+    const MP_BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+    let mpLeave = null;
+
+    function mpStart(isHost, code, brokerIndex) {
+      if (mpLeave) mpLeave();
+      mpIsHost = isHost;
+      mpRoomCode = code;
+      const myId = Math.random().toString(36).slice(2, 10);
+      const base = `titgatedash-bpl/${code}/`;
+      const outTopic = base + (isHost ? 'host' : 'guest');
+      const inTopic = base + (isHost ? 'guest' : 'host');
+      const client = mqtt.connect(MP_BROKERS[brokerIndex], {
+        clientId: 'tgd_' + myId,
+        connectTimeout: 8000,
+        reconnectPeriod: 2000,
+        will: { topic: outTopic, payload: JSON.stringify({ type: '_bye', from: myId }), qos: 0, retain: false }
+      });
+      const publish = msg => client.publish(outTopic, JSON.stringify({ ...msg, from: myId }));
+      let link = null, friendId = null, lastSeen = 0, tries = 0, everOnline = false;
+
+      function openLink(id) {
+        friendId = id;
+        lastSeen = Date.now();
+        const handlers = {};
+        link = {
+          open: true,
+          on: (name, fn) => { handlers[name] = fn; },
+          send: msg => publish(msg),
+          emit: (name, arg) => { if (handlers[name]) handlers[name](arg); }
+        };
+        setupMpConnection(link);
+        link.emit('open');
       }
-      mpIsHost = true;
-      mpConnected = false;
 
-      mpRoomCode = 'TIT-' +
-        crypto.randomUUID()
-          .replace(/-/g, '')
-          .substring(0, 12)
-          .toUpperCase();
+      function dropLink() {
+        if (!link) return;
+        const old = link;
+        link = null;
+        friendId = null;
+        old.open = false;
+        old.emit('close');
+        setMpStatus(isHost ? `Friend left. Room ${code} is still open.` : 'Disconnected from host. Press Join to retry.', isHost);
+      }
 
-      setMpStatus(`Creating room ${mpRoomCode}...`, false);
-
-      if (peer) peer.destroy();
-
-      peer = new Peer(mpRoomCode, {
-        debug: 3
+      client.on('connect', () => {
+        everOnline = true;
+        client.subscribe(inTopic, err => {
+          if (err) return setMpStatus('Could not open the room. Please try again.');
+          if (isHost && !link) setMpStatus(`Room Ready: ${code} (Share this code!)`, true);
+          if (!isHost && !link) publish({ type: '_hello' });
+        });
       });
 
-      peer.on('open', id => {
-        setMpStatus(`Room Ready: ${id}`, true);
+      client.on('message', (topic, payload) => {
+        let msg;
+        try { msg = JSON.parse(payload.toString()); } catch (e) { return; }
+        if (!msg || !msg.from) return;
+
+        if (isHost && msg.type === '_hello') {
+          if (link && msg.from !== friendId) return publish({ type: '_full', to: msg.from });
+          publish({ type: '_welcome', to: msg.from });
+          if (!link) openLink(msg.from);
+          return;
+        }
+        if (!isHost && msg.type === '_welcome' && msg.to === myId) {
+          if (!link) openLink(msg.from);
+          return;
+        }
+        if (!isHost && msg.type === '_full' && msg.to === myId) {
+          leave();
+          return setMpStatus(`Room ${code} already has 2 players.`);
+        }
+        if (!link || msg.from !== friendId) return;
+        lastSeen = Date.now();
+        if (msg.type === '_bye') return dropLink();
+        if (msg.type !== '_ping') link.emit('data', msg);
       });
 
-      peer.on('connection', conn => {
-        setupMpConnection(conn);
-      });
+      const timer = setInterval(() => {
+        if (link) {
+          publish({ type: '_ping' });
+          if (Date.now() - lastSeen > 15000) dropLink();
+          return;
+        }
+        tries++;
+        if (isHost) {
+          // First relay unreachable: move the room to the backup relay
+          if (!everOnline && tries >= 5) {
+            if (brokerIndex === 0) return mpStart(true, mpNewCode(1), 1);
+            setMpStatus('Cannot reach the game server. Check your internet.');
+          }
+        } else if (tries <= 8) {
+          if (client.connected) publish({ type: '_hello' });
+        } else if (tries === 9) {
+          leave();
+          setMpStatus(`Room "${code}" did not answer. Check the code and keep the host's game open on screen.`);
+        }
+      }, 2000);
 
-      peer.on('error', err => {
-        setMpStatus(`Room error: ${err.type}`, false);
-      });
+      function leave() {
+        clearInterval(timer);
+        if (client.connected) publish({ type: '_bye' });
+        if (link) { const old = link; link = null; old.open = false; old.emit('close'); }
+        client.end();
+        mpLeave = null;
+      }
+      mpLeave = leave;
+    }
+
+    // The first digit of the code tells the joiner which relay to use
+    function mpNewCode(brokerIndex) {
+      return 'TIT-' + (brokerIndex + 1) + Math.floor(100 + Math.random() * 900);
+    }
+
+    document.getElementById('host-btn').addEventListener('click', () => {
+      if (typeof mqtt === 'undefined') return setMpStatus('Network library failed to load. Check internet and reload.');
+      const code = mpNewCode(0);
+      setMpStatus(`Creating room ${code}...`);
+      mpStart(true, code, 0);
     });
 
     document.getElementById('join-btn').addEventListener('click', () => {
-      const code = document.getElementById('join-code-input').value.trim().toUpperCase();
-      if (!code) {
-        setMpStatus('Enter your friend\'s room code first!', false);
+      let code = document.getElementById('join-code-input').value.trim().toUpperCase().replace(/\s/g, '');
+      if (/^\d{4}$/.test(code)) code = 'TIT-' + code;
+      if (!/^TIT-[12]\d{3}$/.test(code)) return setMpStatus("Enter your friend's room code, like TIT-1482.");
+      if (typeof mqtt === 'undefined') return setMpStatus('Network library failed to load. Check internet and reload.');
+      setMpStatus(`Joining ${code}...`);
+      mpStart(false, code, Number(code[4]) - 1);
+    });
+
+    window.addEventListener('pagehide', () => { if (mpLeave) mpLeave(); });
+
+    document.getElementById('copy-room-btn').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = mpRoomCode;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(`📋 Copied room code: ${mpRoomCode}`, 'bg-emerald-600 text-white');
+    });
+
+    const guards = [
+      createGuard(-8.5, 13.5, [[-9.5, 13.5], [-4.5, 10.5], [-10.5, 5.5]]),
+      createGuard(8.5, 13.5, [[9.5, 13.5], [4.5, 10.5], [10.5, 5.5]]),
+      createGuard(0, -1, [[-9, -2], [9, -2], [11, -14], [-11, -14]])
+    ];
+
+    // Thrown Samosa Projectiles
+    const projectiles = [];
+
+    // =========================================================================
+    // MODE CONFIGS, CAMERA MODES & GAME STATE
+    // =========================================================================
+    const MODE_CONFIGS = {
+      easy: {
+        name: 'Easy', time: 65, guardSpeed: 3.7, activeGuards: 2, gateCloseSpan: 45,
+        desc: 'Relaxed 65s timer, slower guards & fewer patrols.'
+      },
+      medium: {
+        name: 'Medium', time: 45, guardSpeed: 5.2, activeGuards: 3, gateCloseSpan: 28,
+        desc: 'Balanced 45s timer, normal guard patrol & speed.'
+      },
+      hard: {
+        name: 'Hard', time: 30, guardSpeed: 6.7, activeGuards: 3, gateCloseSpan: 20,
+        desc: 'Intense 30s timer, fast aggressive guards & rapid gate swing.'
+      },
+      bihari: {
+        name: 'Bihari Mode', time: 90, guardSpeed: 4.0, activeGuards: 3, gateCloseSpan: 999,
+        desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎'
+      },
+      arena: {
+        name: 'Battle Arena', time: 999, guardSpeed: 4.5, activeGuards: 0, gateCloseSpan: 999,
+        desc: '⚔️ 1v1 PvP Arena! Fight your friend with blaster shots inside the TIT Courtyard.'
+      }
+    };
+    const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
+    let selectedMode = 'medium';
+    let camModeIdx = 0;
+
+    let myHp = 100;
+    let enemyHp = 100;
+    let myArenaKills = 0;
+    let friendArenaKills = 0;
+    let TOTAL_TIME = 45;
+    let gameState = 'menu'; // 'menu' | 'playing' | 'roam' | 'ended'
+    let timeLeft = TOTAL_TIME;
+    let stamina = 100;
+    let ammo = 5;
+    let score = 68; // Attendance %
+    let bonks = 0;
+    let memesFound = 0;
+    let gateClosed = false;
+    let speedBoostTimer = 0;
+    let muzzleFlashTimer = 0;
+
+    let playerVelY = 0;
+    let onGround = true;
+    let playerYaw = Math.PI; // Facing -Z (toward gate)
+    let camYaw = Math.PI;
+    let camPitch = 0.28; // Vertical look angle (radians)
+    let isPointerLocked = false;
+    let stepTimer = 0;
+    let activeMemeNear = null;
+
+    // Reusable vectors for standard camera-relative movement
+    const camForward = new THREE.Vector3();
+    const camRight = new THREE.Vector3();
+    const moveDir = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (e.code === 'Space' && onGround) {
+        playerVelY = 8.2;
+        onGround = false;
+      }
+      if (e.code === 'KeyF') fireAction();
+      if (e.code === 'KeyE') tryInteract();
+      if (e.code === 'KeyC') cycleCameraMode();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // Pointer Lock Mouse-Look + Click-and-Drag Fallback + Touch Look
+    let dragging = false, lastMX = 0, lastMY = 0, downX = 0, downY = 0;
+    const MOUSE_SENS = 0.0026;
+    const DRAG_SENS = 0.0055;
+    const PITCH_MIN = -0.35; // Look slightly up
+    const PITCH_MAX = 1.05;  // Look down
+
+    function updateLockHint() {
+      const hint = document.getElementById('lock-hint');
+      if (!hint) return;
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      hint.classList.toggle('hidden', !inPlay || isPointerLocked);
+    }
+
+    document.addEventListener('pointerlockchange', () => {
+      isPointerLocked = (document.pointerLockElement === canvas);
+      updateLockHint();
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      if (!inPlay) return;
+
+      if (isPointerLocked) {
+        if (selectedMode === 'bihari') fireAction();
         return;
       }
-      if (typeof Peer === 'undefined') {
-        setMpStatus('PeerJS failed to load. Check internet connection.', false);
-        return;
+
+      // Request pointer lock on click during gameplay
+      if (canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
       }
-      mpIsHost = false;
-      mpConnected = false;
+      dragging = true;
+      lastMX = downX = e.clientX;
+      lastMY = downY = e.clientY;
+    });
 
-      setMpStatus(`Joining ${code}...`, false);
+    window.addEventListener('mouseup', e => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && selectedMode === 'bihari' && (gameState === 'playing' || gameState === 'roam')) {
+        fireAction();
+      }
+      dragging = false;
+    });
 
-      if (peer) peer.destroy();
-
-      try {
-        peer = new Peer({
-          debug: 3
-        });
-
-        peer.on('open', () => {
-          const conn = peer.connect(code, {
-            reliable: true
-          });
-
-          setupMpConnection(conn);
-
-          conn.on('error', err => {
-            setMpStatus(`Connection error: ${err.type}`, false);
-          });
-        });
-
-        peer.on('error', err => {
-          if (err.type === 'peer-unavailable') {
-            setMpStatus(`Room "${code}" not found! Check the code and make sure the host tab is open.`, false);
-          } else {
-            setMpStatus(`Join error: ${err.type}`, false);
-          }
-        });
-      } catch (e) {
-        setMpStatus('Online multiplayer is blocked in this preview iframe. Open on GitHub Pages to play with friends!', false);
+    window.addEventListener('mousemove', e => {
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      if (!inPlay) return;
+      if (isPointerLocked) {
+        camYaw -= e.movementX * MOUSE_SENS;
+        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + e.movementY * MOUSE_SENS));
+      } else if (dragging) {
+        camYaw -= (e.clientX - lastMX) * DRAG_SENS;
+        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (e.clientY - lastMY) * DRAG_SENS));
+        lastMX = e.clientX;
+        lastMY = e.clientY;
       }
     });
 
@@ -1438,6 +1549,34 @@
         lastTX = t.clientX;
         lastTY = t.clientY;
       }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      if (touchLookId === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier === touchLookId) {
+          camYaw -= (t.clientX - lastTX) * DRAG_SENS;
+          camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (t.clientY - lastTY) * DRAG_SENS));
+          lastTX = t.clientX;
+          lastTY = t.clientY;
+          break;
+        }
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === touchLookId) touchLookId = null;
+      }
+    }, { passive: true });
+
+    // Touch controls
+    document.querySelectorAll('.touch-btn[data-key]').forEach(btn => {
+      const k = btn.dataset.key;
+      const down = e => { e.preventDefault(); keys[k] = true; if (k === 'Space' && onGround) { playerVelY = 8.2; onGround = false; } };
+      const up = e => { e.preventDefault(); keys[k] = false; };
+      btn.addEventListener('touchstart', down); btn.addEventListener('mousedown', down);
+      btn.addEventListener('touchend', up); btn.addEventListener('mouseup', up);
+      btn.addEventListener('mouseleave', up);
     });
     document.getElementById('touch-e').addEventListener('click', () => tryInteract());
     document.getElementById('touch-f').addEventListener('click', () => fireAction());
