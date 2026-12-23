@@ -293,6 +293,7 @@
             🔗 Join
           </button>
         </div>
+        <button id="chor-btn" type="button" class="btn-pop w-full mt-2 py-2.5 rounded-xl bg-amber-600 text-white font-black text-xs">🚓 Start Chor-Police (host, after friend connects)</button>
         <div id="mp-status" class="hidden mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg px-3 py-1.5 flex items-center justify-center gap-2">
           <span id="mp-status-text">Connecting...</span>
           <button id="copy-room-btn" type="button" class="hidden px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] uppercase font-black">Copy</button>
@@ -1221,6 +1222,8 @@
           selectedMode = data.mode || 'medium';
           startGame(Boolean(data.roam));
           showToast(`🎮 Host started ${MODE_CONFIGS[selectedMode].name} Mode!`, 'bg-sky-600 text-white');
+        } else if (data.type === 'chor') {
+          chorMessage(data);
         } else if (data.type === 'fire') {
           spawnRemoteProjectile(data.pos, data.vel, data.isBullet);
         } else if (data.type === 'hit' && selectedMode === 'arena') {
@@ -1428,6 +1431,126 @@
         desc: '⚔️ 1v1 PvP Arena! Fight your friend with blaster shots inside the TIT Courtyard.'
       }
     };
+    // ===== CHOR-POLICE (2 players) =====
+    MODE_CONFIGS.chor = { name: 'Chor-Police', time: 60, gateCloseSpan: 60, activeGuards: 0, guardSpeed: 0, desc: 'Chor escapes to the dome. Police catches.' };
+    let iAmPolice = false, hostIsPolice = false, chorStarting = false;
+    let frozen = 0, whistleCd = 0, radarCd = 0, radarTime = 0;
+
+    const CHOR_MEMES = {
+      police: [['🤣🚓', 'Bhaag raha tha? Ab ID card dikha beta!'], ['😂📉', 'Attendance bhi gayi, izzat bhi gayi.'], ['🫵😆', 'Itna slow chor? Canteen ki line isse tez chalti hai!'], ['📞👨‍👦', 'Chalo, ab papa ko phone lagao.']],
+      chor: [['😎💨', 'Police dekhti reh gayi, chor class pahunch gaya!'], ['🐢🚓', 'Guard ji, chai peene gaye the kya?'], ['🫡😂', 'Itni powers ke baad bhi nahi pakda?'], ['🏃‍♂️✨', 'Bunk master ko salaam!']]
+    };
+
+    const radarBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 30, 8), new THREE.MeshBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.55 }));
+    radarBeam.visible = false;
+    scene.add(radarBeam);
+
+    function chorBox(css) {
+      const d = document.createElement('div');
+      d.style.cssText = 'position:fixed;display:none;' + css;
+      document.body.appendChild(d);
+      return d;
+    }
+    const memeCard = chorBox('z-index:60;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,380px);background:#fff;color:#111;border:5px solid #111;border-radius:16px;padding:20px;text-align:center;font-weight:900;font-size:20px;');
+    const powerBar = chorBox('z-index:25;left:50%;bottom:90px;transform:translateX(-50%);gap:10px;');
+    const mkPower = fn => {
+      const b = document.createElement('button');
+      b.style.cssText = 'background:#1e293b;color:#fff;font-weight:800;padding:10px 14px;border-radius:12px;white-space:nowrap;';
+      b.onclick = () => { b.blur(); fn(); };
+      powerBar.appendChild(b);
+      return b;
+    };
+    const whistleBtn = mkPower(useWhistle), radarBtn = mkPower(useRadar);
+
+    const chorSend = data => { if (mpConn && mpConn.open) mpConn.send({ type: 'chor', ...data }); };
+
+    function useWhistle() {
+      if (!iAmPolice || gameState !== 'playing' || frozen > 0 || whistleCd > 0) return;
+      whistleCd = 10;
+      AudioSys.whistle();
+      const near = player.position.distanceTo(remotePlayer.position) < 14;
+      if (near) chorSend({ a: 'freeze' });
+      showToast(near ? '📢 Chor frozen for 2.5s!' : '📢 Chor is too far!', 'bg-sky-600 text-white');
+    }
+    function useRadar() {
+      if (!iAmPolice || gameState !== 'playing' || radarCd > 0) return;
+      radarCd = 12; radarTime = 3;
+    }
+    window.addEventListener('keydown', e => {
+      if (selectedMode !== 'chor' || e.repeat) return;
+      if (e.code === 'KeyQ') useRadar();
+      if (e.code === 'KeyR') useWhistle();
+    });
+
+    function chorRound(policeIsHost) {
+      hostIsPolice = policeIsHost;
+      iAmPolice = mpIsHost === policeIsHost;
+      selectedMode = 'chor';
+      chorStarting = true;
+      startGame(false);
+      chorStarting = false;
+      memeCard.style.display = 'none';
+      if (iAmPolice) player.position.set(-8, 0, 16);
+      frozen = iAmPolice ? 5 : 0;
+      whistleCd = radarCd = radarTime = 0;
+      remoteLabel.textContent = iAmPolice ? 'CHOR' : 'POLICE';
+      powerBar.style.display = iAmPolice ? 'flex' : 'none';
+      showToast(iAmPolice ? '🚓 You are POLICE! Wait 5s, then catch the chor.' : '🏃 You are CHOR! Reach the dome. 5s head start!', 'bg-amber-600 text-white');
+    }
+
+    // Only the host starts rounds; roles swap every time
+    function chorNextRound() {
+      if (!mpConn || !mpConn.open) return showToast('Connect with a friend first!', 'bg-rose-700 text-white');
+      if (!mpIsHost) return chorSend({ a: 'again' });
+      hostIsPolice = !hostIsPolice;
+      chorSend({ a: 'round', police: hostIsPolice });
+      chorRound(hostIsPolice);
+    }
+
+    function chorFinish(winner, meme) {
+      if (gameState !== 'playing') return;
+      const iWon = (winner === 'police') === iAmPolice;
+      chorStarting = true;
+      endGame(iWon, winner === 'police' ? 'Police caught the chor (or time ran out)!' : 'The chor escaped into the main building!');
+      chorStarting = false;
+      powerBar.style.display = 'none';
+      radarBeam.visible = false;
+      document.getElementById('end-title').textContent = iWon ? 'You Win!' : 'You Lose!';
+      document.getElementById('stat-status').textContent = iWon ? 'Winner' : 'Roasted';
+      const m = CHOR_MEMES[winner][meme];
+      memeCard.innerHTML = `<div style="font-size:72px">${m[0]}</div><div>${m[1]}</div><div style="font-size:12px;margin-top:10px">Tap to close</div>`;
+      memeCard.style.display = 'block';
+    }
+    memeCard.onclick = () => { memeCard.style.display = 'none'; };
+
+    // The chor's game decides the result and tells the police
+    function chorDecide(winner) {
+      const meme = Math.floor(Math.random() * 4);
+      chorSend({ a: 'result', winner, meme });
+      chorFinish(winner, meme);
+    }
+
+    function chorMessage(d) {
+      if (d.a === 'round') chorRound(d.police);
+      else if (d.a === 'again' && mpIsHost && gameState === 'ended') chorNextRound();
+      else if (d.a === 'freeze' && !iAmPolice) { frozen = 2.5; showToast('🥶 Whistle! You are frozen!', 'bg-sky-600 text-white'); }
+      else if (d.a === 'result') chorFinish(d.winner, d.meme);
+    }
+
+    function chorTick(dt) {
+      frozen = Math.max(0, frozen - dt);
+      whistleCd = Math.max(0, whistleCd - dt);
+      radarCd = Math.max(0, radarCd - dt);
+      radarTime = Math.max(0, radarTime - dt);
+      radarBeam.visible = radarTime > 0;
+      radarBeam.position.set(remotePlayer.position.x, 15, remotePlayer.position.z);
+      whistleBtn.textContent = whistleCd > 0 ? `📢 ${Math.ceil(whistleCd)}s` : '📢 Whistle [R]';
+      radarBtn.textContent = radarCd > 0 ? `📡 ${Math.ceil(radarCd)}s` : '📡 Radar [Q]';
+      if (!iAmPolice && timeLeft < 58 && player.position.distanceTo(remotePlayer.position) < 1.7) chorDecide('police');
+    }
+
+    document.getElementById('chor-btn').addEventListener('click', chorNextRound);
+
     const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
     let selectedMode = 'medium';
     let camModeIdx = 0;
@@ -1757,6 +1880,8 @@
     }
 
     function startGame(roam = false) {
+      if (selectedMode === 'chor' && !chorStarting) return chorNextRound();
+      if (selectedMode !== 'chor') { powerBar.style.display = 'none'; radarBeam.visible = false; memeCard.style.display = 'none'; frozen = 0; remoteLabel.textContent = 'FRIEND'; }
       AudioSys.init();
       const cfg = MODE_CONFIGS[selectedMode];
       const isArena = selectedMode === 'arena';
@@ -1815,7 +1940,7 @@
       updateCrosshair();
       updateLockHint();
       updateHUD();
-      if (mpConnected && mpIsHost && mpConn && mpConn.open) {
+      if (mpConnected && mpIsHost && mpConn && mpConn.open && selectedMode !== 'chor') {
         mpConn.send({ type: 'start', mode: selectedMode, roam });
       }
       if (roam) showToast('Free Roam: Explore TIT Bhopal! 🏛️');
@@ -1824,6 +1949,10 @@
     }
 
     function endGame(won, reason) {
+      if (selectedMode === 'chor' && !chorStarting) {
+        if (!iAmPolice) chorDecide(won ? 'chor' : 'police');
+        return;
+      }
       gameState = 'ended';
       if (document.pointerLockElement === canvas && document.exitPointerLock) {
         try { document.exitPointerLock(); } catch (_) {}
@@ -1964,7 +2093,13 @@
 
       if (speedBoostTimer > 0) speedBoostTimer -= dt;
       const baseSpeed = speedBoostTimer > 0 ? 12.2 : 8.4;
-      const speed = wantSprint ? baseSpeed * 1.48 : baseSpeed;
+      let speed = wantSprint ? baseSpeed * 1.48 : baseSpeed;
+      if (selectedMode === 'chor') {
+        chorTick(dt);
+        if (gameState !== 'playing') return;
+        if (iAmPolice) speed *= 1.12;
+        if (frozen > 0) { speed = 0; playerVelY = Math.min(playerVelY, 0); }
+      }
 
       // Project camera forward onto XZ plane and cross with world up for right strafe
       camera.getWorldDirection(camForward);
@@ -2179,7 +2314,7 @@
           g.leftLeg.rotation.x = 0; g.rightLeg.rotation.x = 0;
         } else {
           g.rightArm.rotation.x = 0; g.rightArm.rotation.z = 0;
-          const canChase = gameState === 'playing' && selectedMode !== 'bihari' && dist < 11.5;
+          const canChase = gameState === 'playing' && selectedMode !== 'bihari' && selectedMode !== 'chor' && dist < 11.5;
           if (canChase) {
             g.chasing = true;
             const dx = player.position.x - g.mesh.position.x;
