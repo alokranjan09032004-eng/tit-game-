@@ -1167,6 +1167,102 @@
     scene.add(player);
 
     // =========================================================================
+    // GAME STATE, MODES, GUARDS & CONTROLS
+    // =========================================================================
+    const MODE_CONFIGS = {
+      easy: { name: 'Easy', time: 65, gateCloseSpan: 65, activeGuards: 2, guardSpeed: 3.8, desc: 'Relaxed 65s timer, fewer & slower security guards.' },
+      medium: { name: 'Medium', time: 45, gateCloseSpan: 45, activeGuards: 3, guardSpeed: 5.0, desc: 'Balanced 45s timer, normal guard patrol & speed.' },
+      hard: { name: 'Hard', time: 30, gateCloseSpan: 30, activeGuards: 4, guardSpeed: 6.4, desc: 'Fast 30s gate closing & aggressive guards!' },
+      bihari: { name: 'Bihari', time: 999, gateCloseSpan: 999, activeGuards: 4, guardSpeed: 3.5, desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎' },
+      arena: { name: 'Arena', time: 999, gateCloseSpan: 999, activeGuards: 0, guardSpeed: 4.5, desc: '1v1 Battle Arena in the courtyard! 100 HP, blaster & KO scoring.' }
+    };
+
+    const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
+    let camModeIdx = 0;
+
+    let selectedMode = 'medium';
+    let gameState = 'menu'; // 'menu' | 'playing' | 'roam' | 'ended'
+    let TOTAL_TIME = 45;
+    let timeLeft = 45;
+    let stamina = 100;
+    let ammo = 5;
+    let score = 68;
+    let bonks = 0;
+    let memesFound = 0;
+    let gateClosed = false;
+    let speedBoostTimer = 0;
+    let muzzleFlashTimer = 0;
+    let stepTimer = 0;
+    let activeMemeNear = null;
+
+    // Arena PvP state
+    let myHp = 100;
+    let enemyHp = 100;
+    let myArenaKills = 0;
+    let friendArenaKills = 0;
+
+    // Player physics & camera vectors
+    let playerYaw = Math.PI;
+    let camYaw = Math.PI;
+    let camPitch = 0.28;
+    let playerVelY = 0;
+    let onGround = true;
+    const camForward = new THREE.Vector3();
+    const camRight = new THREE.Vector3();
+    const moveDir = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+
+    const projectiles = [];
+    const guards = [
+      createGuard(-8.8, 12.5, [[-8.8, 12.5], [-8.8, 3.0], [-4.0, 3.0]]),
+      createGuard(8.8, 12.5, [[8.8, 12.5], [8.8, 3.0], [4.0, 3.0]]),
+      createGuard(-12, -8, [[-12, -8], [12, -8]]),
+      createGuard(0, -21, [[-10, -21], [10, -21]])
+    ];
+
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (e.code === 'Space' && onGround) {
+        playerVelY = 8.8;
+        onGround = false;
+      } else if (e.code === 'KeyF') {
+        fireAction();
+      } else if (e.code === 'KeyE') {
+        tryInteract();
+      } else if (e.code === 'KeyC') {
+        cycleCameraMode();
+      }
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    function updateLockHint() {
+      const hint = document.getElementById('lock-hint');
+      if (!hint) return;
+      const show = (gameState === 'playing' || gameState === 'roam') && document.pointerLockElement !== canvas && !('ontouchstart' in window);
+      hint.classList.toggle('hidden', !show);
+    }
+
+    canvas.addEventListener('click', () => {
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      } else if (selectedMode === 'bihari' || selectedMode === 'arena') {
+        fireAction();
+      }
+    });
+
+    document.addEventListener('pointerlockchange', updateLockHint);
+    window.addEventListener('mousemove', e => {
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (document.pointerLockElement === canvas) {
+        camYaw -= e.movementX * 0.0028;
+        camPitch = Math.max(-0.35, Math.min(0.95, camPitch + e.movementY * 0.0022));
+      }
+    });
+
+    // =========================================================================
     // 2-PLAYER ONLINE MULTIPLAYER (PeerJS WebRTC)
     // =========================================================================
     let peer = null;
@@ -1304,38 +1400,6 @@
       if (peer) peer.destroy();
 
       try {
-        peer = new Peer(mpRoomCode, {
-          debug: 3
-        });
-
-        peer.on('open', id => {
-          setMpStatus(`Room Ready: ${id}`, true);
-        });
-
-        peer.on('connection', conn => {
-          setupMpConnection(conn);
-        });
-
-        peer.on('error', err => {
-          setMpStatus(`Room error: ${err.type}`, false);
-        });
-      } catch (e) {
-        setMpStatus('Online multiplayer is blocked in this preview iframe. Open on GitHub Pages to play with friends!', false);
-      }
-    });
-
-    // Touch drag to look around on mobile
-    let touchLookId = null, lastTX = 0, lastTY = 0;
-    canvas.addEventListener('touchstart', e => {
-      if (gameState !== 'playing' && gameState !== 'roam') return;
-      if (e.touches.length === 1 && touchLookId === null) {
-        const t = e.touches[0];
-        touchLookId = t.identifier;
-        lastTX = t.clientX;
-        lastTY = t.clientY;
-      if (peer) peer.destroy();
-
-      try {
         peer = new Peer({
           debug: 3
         });
@@ -1361,6 +1425,18 @@
         });
       } catch (e) {
         setMpStatus('Online multiplayer is blocked in this preview iframe. Open on GitHub Pages to play with friends!', false);
+      }
+    });
+
+    // Touch drag to look around on mobile
+    let touchLookId = null, lastTX = 0, lastTY = 0;
+    canvas.addEventListener('touchstart', e => {
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (e.touches.length === 1 && touchLookId === null) {
+        const t = e.touches[0];
+        touchLookId = t.identifier;
+        lastTX = t.clientX;
+        lastTY = t.clientY;
       }
     });
     document.getElementById('touch-e').addEventListener('click', () => tryInteract());
