@@ -1,0 +1,2155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>TIT Gate Dash: Bhopal Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Anton&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      font-family: 'Inter', sans-serif;
+      background: #87CEEB;
+    }
+    #game-canvas { display: block; width: 100%; height: 100%; }
+    .glass {
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
+    }
+    .glass-light {
+      background: rgba(255, 252, 244, 0.88);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      box-shadow: 0 12px 40px rgba(30, 20, 10, 0.25);
+    }
+    .meme-font {
+      font-family: 'Anton', Impact, sans-serif;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000, 0 3px 6px rgba(0,0,0,0.8);
+    }
+    .btn-pop {
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+    }
+    .btn-pop:hover { transform: translateY(-2px) scale(1.02); }
+    .btn-pop:active { transform: translateY(1px) scale(0.97); }
+    @keyframes floatToast {
+      0% { transform: translate(-50%, 16px) scale(0.9); opacity: 0; }
+      15% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      85% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -14px) scale(0.95); opacity: 0; }
+    }
+    .toast-anim { animation: floatToast 2.4s ease forwards; }
+    @keyframes pulseRed {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239,68,68,0.65); }
+      50% { box-shadow: 0 0 0 10px rgba(239,68,68,0); }
+    }
+    .urgent-timer { animation: pulseRed 1s infinite; border-color: rgba(239,68,68,0.9) !important; }
+    .touch-btn {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255,255,255,0.28);
+      backdrop-filter: blur(8px);
+      color: white;
+      touch-action: none;
+    }
+    .touch-btn:active { background: rgba(245, 158, 11, 0.8); transform: scale(0.94); }
+    .mode-pill {
+      transition: all 0.16s ease;
+      cursor: pointer;
+    }
+    .mode-pill.active-easy { background: #10b981; color: #fff; border-color: #6ee7b7; box-shadow: 0 0 0 3px rgba(16,185,129,0.25); }
+    .mode-pill.active-medium { background: #f59e0b; color: #fff; border-color: #fcd34d; box-shadow: 0 0 0 3px rgba(245,158,11,0.25); }
+    .mode-pill.active-hard { background: #ef4444; color: #fff; border-color: #fca5a5; box-shadow: 0 0 0 3px rgba(239,68,68,0.25); }
+    .mode-pill.active-bihari {
+      background: linear-gradient(135deg, #f59e0b, #be123c);
+      color: #fff; border-color: #fde047;
+      box-shadow: 0 0 18px rgba(245,158,11,0.55);
+    }
+    .mode-pill.active-arena {
+      background: linear-gradient(135deg, #7c3aed, #db2777);
+      color: #fff; border-color: #f0abfc;
+      box-shadow: 0 0 18px rgba(168,85,247,0.6);
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Canvas -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Floating Guard Speech Bubbles Container -->
+  <div id="speech-layer" class="pointer-events-none fixed inset-0 overflow-hidden z-10"></div>
+
+  <!-- Crosshair Reticle (Shown in Bihari Mode / FPS) -->
+  <div id="crosshair" class="hidden pointer-events-none fixed inset-0 z-20 flex items-center justify-center">
+    <div class="relative w-7 h-7">
+      <div class="absolute top-1/2 left-0 w-2.5 h-0.5 bg-amber-300 -translate-y-1/2 shadow"></div>
+      <div class="absolute top-1/2 right-0 w-2.5 h-0.5 bg-amber-300 -translate-y-1/2 shadow"></div>
+      <div class="absolute left-1/2 top-0 h-2.5 w-0.5 bg-amber-300 -translate-x-1/2 shadow"></div>
+      <div class="absolute left-1/2 bottom-0 h-2.5 w-0.5 bg-amber-300 -translate-x-1/2 shadow"></div>
+      <div class="absolute top-1/2 left-1/2 w-1.5 h-1.5 bg-rose-500 rounded-full -translate-x-1/2 -translate-y-1/2"></div>
+    </div>
+  </div>
+
+  <!-- Top HUD Bar -->
+  <div id="hud" class="hidden fixed top-3 left-3 right-3 z-20 flex flex-wrap items-start justify-between gap-2 pointer-events-none">
+    <!-- Timer & Objective -->
+    <div id="timer-card" class="glass rounded-2xl px-4 py-2 text-white flex items-center gap-3 pointer-events-auto">
+      <div class="text-2xl" id="mode-icon">🚪</div>
+      <div>
+        <div class="text-[10px] uppercase tracking-wider text-amber-300 font-bold" id="mode-label">Gate Closing In</div>
+        <div class="text-2xl font-black leading-none tabular-nums" id="timer-display">45.0s</div>
+      </div>
+    </div>
+
+    <!-- Stats Row -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <div id="boss-badge" class="hidden rounded-2xl px-3 py-2 text-xs font-black uppercase tracking-wider bg-gradient-to-r from-amber-500 to-rose-700 text-white shadow-lg border border-yellow-300 flex items-center gap-1.5">
+        <span>😎</span><span>Bihari Boss</span>
+      </div>
+      <div class="glass rounded-2xl px-3.5 py-2 text-white flex items-center gap-2">
+        <span class="text-lg">📊</span>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-emerald-300 font-bold">Attendance</div>
+          <div class="text-sm font-black tabular-nums" id="score-display">68%</div>
+        </div>
+      </div>
+      <div class="glass rounded-2xl px-3.5 py-2 text-white flex items-center gap-2">
+        <span class="text-lg" id="ammo-icon">🥟</span>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-orange-300 font-bold" id="ammo-label">Samosas [F]</div>
+          <div class="text-sm font-black tabular-nums" id="ammo-display">5</div>
+        </div>
+      </div>
+      <div class="glass rounded-2xl px-3.5 py-2 text-white flex items-center gap-2">
+        <span class="text-lg">😂</span>
+        <div>
+          <div class="text-[10px] uppercase tracking-wider text-sky-300 font-bold">Memes</div>
+          <div class="text-sm font-black tabular-nums" id="meme-display">0/5</div>
+        </div>
+      </div>
+      <button id="cam-btn" class="glass btn-pop rounded-2xl px-3 py-2 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1" title="Switch Camera Angle (C)">
+        <span>🎥</span><span id="cam-label">Follow</span>
+      </button>
+      <button id="mute-btn" class="glass btn-pop rounded-2xl px-3 py-2 text-white text-lg" title="Toggle Sound">🔊</button>
+      <button id="restart-hud-btn" class="glass btn-pop rounded-2xl px-3 py-2 text-white text-xs font-bold uppercase tracking-wider" title="Restart">↺</button>
+    </div>
+  </div>
+
+  <!-- Stamina Bar (Bottom Center) -->
+  <div id="stamina-wrap" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-20 pointer-events-none flex flex-col items-center gap-1.5">
+    <div id="arena-hud" class="hidden glass rounded-2xl px-4 py-2 text-white flex items-center gap-4 shadow-xl border border-fuchsia-400/50 mb-1">
+      <div class="text-left">
+        <div class="text-[10px] uppercase font-bold text-emerald-300">YOU HP</div>
+        <div class="w-24 h-2.5 bg-white/15 rounded-full overflow-hidden">
+          <div id="my-hp-fill" class="h-full bg-gradient-to-r from-emerald-400 to-lime-300 transition-all duration-100" style="width:100%"></div>
+        </div>
+      </div>
+      <div class="text-center px-2 border-x border-white/20">
+        <div class="text-[10px] uppercase font-bold text-fuchsia-300">SCORE</div>
+        <div id="arena-score" class="text-sm font-black tabular-nums">0 - 0</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[10px] uppercase font-bold text-rose-300">FRIEND HP</div>
+        <div class="w-24 h-2.5 bg-white/15 rounded-full overflow-hidden">
+          <div id="enemy-hp-fill" class="h-full bg-gradient-to-r from-rose-500 to-amber-400 transition-all duration-100" style="width:100%"></div>
+        </div>
+      </div>
+    </div>
+    <div id="interact-prompt" class="hidden glass rounded-full px-4 py-1.5 text-amber-200 text-xs font-bold tracking-wide shadow-lg">
+      Press <span class="bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded font-black mx-0.5">E</span> <span id="interact-text">View Meme</span>
+    </div>
+    <div class="glass rounded-full px-3 py-1.5 flex items-center gap-2 w-56">
+      <span class="text-xs font-bold text-white/90">⚡</span>
+      <div class="flex-1 h-2.5 bg-white/15 rounded-full overflow-hidden">
+        <div id="stamina-fill" class="h-full bg-gradient-to-r from-amber-400 via-yellow-300 to-emerald-400 rounded-full transition-all duration-75" style="width:100%"></div>
+      </div>
+      <span class="text-[10px] font-bold text-white/80 uppercase" id="speed-tag">Sprint</span>
+    </div>
+  </div>
+
+  <!-- Toast Popup -->
+  <div id="toast-container" class="pointer-events-none fixed top-24 left-1/2 z-30"></div>
+
+  <!-- Pointer Lock Hint -->
+  <div id="lock-hint" class="hidden pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-20 glass rounded-full px-4 py-1 text-[11px] font-bold text-white/90 tracking-wide shadow">
+    Click canvas to lock mouse &amp; look around • <span class="text-amber-300">ESC</span> to unlock
+  </div>
+
+  <!-- Mobile Touch Controls -->
+  <div id="touch-controls" class="hidden fixed bottom-16 left-3 right-3 z-20 flex items-end justify-between pointer-events-none">
+    <!-- D-pad -->
+    <div class="grid grid-cols-3 gap-1.5 pointer-events-auto">
+      <div></div>
+      <button class="touch-btn w-12 h-12 rounded-xl font-black text-lg" data-key="KeyW">▲</button>
+      <div></div>
+      <button class="touch-btn w-12 h-12 rounded-xl font-black text-lg" data-key="KeyA">◀</button>
+      <button class="touch-btn w-12 h-12 rounded-xl font-black text-lg" data-key="KeyS">▼</button>
+      <button class="touch-btn w-12 h-12 rounded-xl font-black text-lg" data-key="KeyD">▶</button>
+    </div>
+    <!-- Action buttons -->
+    <div class="flex flex-col gap-2 pointer-events-auto items-end">
+      <div class="flex gap-2">
+        <button id="touch-e" class="touch-btn px-3.5 h-11 rounded-xl font-black text-xs">E • MEME</button>
+        <button id="touch-f" class="touch-btn px-3.5 h-11 rounded-xl font-black text-xs bg-orange-500/70">F • BONK</button>
+      </div>
+      <div class="flex gap-2">
+        <button id="touch-c" class="touch-btn px-3 h-11 rounded-xl font-black text-xs">🎥 CAM</button>
+        <button class="touch-btn px-4 h-11 rounded-xl font-black text-xs" data-key="ShiftLeft">SHIFT</button>
+        <button class="touch-btn px-4 h-11 rounded-xl font-black text-xs" data-key="Space">JUMP</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Meme Modal Popup -->
+  <div id="meme-modal" class="hidden fixed inset-0 z-40 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+    <div class="max-w-sm w-full rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-900 text-center">
+      <div id="meme-art" class="relative w-full h-56 flex flex-col items-center justify-between p-4 bg-gradient-to-br from-amber-500 via-orange-600 to-rose-700">
+        <div id="meme-top" class="meme-font text-white text-xl leading-tight">75% ATTENDANCE</div>
+        <div id="meme-emoji" class="text-6xl drop-shadow-lg">😭🏃‍♂️</div>
+        <div id="meme-bottom" class="meme-font text-white text-xl leading-tight">ME AT 9:01 AM</div>
+      </div>
+      <div class="p-4 bg-slate-900 text-white">
+        <p id="meme-caption" class="text-xs text-slate-300 mb-3">TIT Bhopal survival rule #1: Always keep a spare samosa for the guard.</p>
+        <button id="close-meme-btn" class="btn-pop w-full py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-900 font-black text-sm uppercase tracking-wider">
+          Haha Nice! (+5% Attendance)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen Modal -->
+  <div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-gradient-to-t from-slate-900/60 via-transparent to-slate-900/30">
+    <div class="glass-light rounded-3xl max-w-lg w-full p-6 sm:p-7 text-center text-slate-900">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-800 text-xs font-extrabold uppercase tracking-wider mb-3">
+        <span>🏛️</span> Technocrats • Bhopal Edition
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 leading-tight">
+        TIT <span class="text-rose-800">Gate Dash</span>
+      </h1>
+      <p class="text-sm text-slate-600 mt-2 mb-4">
+        Sprint through the iconic <strong>TECHNOCRATS • TIT GROUP</strong> gate before the iron gates lock shut! Pick your difficulty or unleash <strong>Bihari Mode</strong> for full boss respect.
+      </p>
+
+      <!-- Mode Selector -->
+      <div class="mb-4">
+        <div class="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2">Select Game Mode</div>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2" id="mode-selector">
+          <button type="button" data-mode="easy" class="mode-pill rounded-xl py-2 px-2 text-xs font-black border-2 border-slate-300 bg-white/80 text-slate-700">
+            🟢 Easy
+          </button>
+          <button type="button" data-mode="medium" class="mode-pill active-medium rounded-xl py-2 px-2 text-xs font-black border-2">
+            🟡 Medium
+          </button>
+          <button type="button" data-mode="hard" class="mode-pill rounded-xl py-2 px-2 text-xs font-black border-2 border-slate-300 bg-white/80 text-slate-700">
+            🔴 Hard
+          </button>
+          <button type="button" data-mode="bihari" class="mode-pill rounded-xl py-2 px-2 text-xs font-black border-2 border-slate-300 bg-white/80 text-slate-700">
+            😎 Bihari
+          </button>
+          <button type="button" data-mode="arena" class="mode-pill col-span-2 sm:col-span-1 rounded-xl py-2 px-2 text-xs font-black border-2 border-slate-300 bg-white/80 text-slate-700">
+            ⚔️ Arena
+          </button>
+        </div>
+        <div id="mode-desc" class="text-[11px] text-slate-600 mt-2 bg-white/60 rounded-lg px-3 py-1.5 border border-slate-200/80">
+          Balanced 45s timer, normal guard patrol & speed.
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-left text-xs bg-white/70 rounded-2xl p-3 mb-5 border border-slate-200/80">
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">WASD</kbd> Move</div>
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">Shift</kbd> Sprint</div>
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">Space</kbd> Jump</div>
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">F</kbd> Throw / Shoot</div>
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">E</kbd> Meme / Chai</div>
+        <div><kbd class="font-black bg-slate-200 px-1.5 py-0.5 rounded">C</kbd> Camera Angle</div>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="play-btn" class="btn-pop flex-1 py-3.5 px-6 rounded-2xl bg-gradient-to-r from-rose-800 to-amber-700 text-white font-black text-base uppercase tracking-wider shadow-lg">
+          ▶ Play Game
+        </button>
+        <button id="roam-btn" class="btn-pop py-3.5 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm uppercase tracking-wider">
+          🗺️ Free Roam
+        </button>
+      </div>
+
+      <!-- 2-Player Online Multiplayer (PeerJS) -->
+      <div class="mt-4 pt-4 border-t border-slate-300/70">
+        <div class="text-[11px] font-black uppercase tracking-wider text-slate-600 mb-2">🌐 Play Online With a Friend (2-Player)</div>
+        <div class="flex flex-col sm:flex-row gap-2">
+          <button id="host-btn" type="button" class="btn-pop flex-1 py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider">
+            ➕ Create Room
+          </button>
+          <input id="join-code-input" type="text" maxlength="10" placeholder="Code e.g. TIT-4821" class="flex-1 px-3 py-2 rounded-xl bg-white border-2 border-slate-300 text-slate-900 font-bold text-xs uppercase text-center outline-none focus:border-sky-500" />
+          <button id="join-btn" type="button" class="btn-pop py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs uppercase tracking-wider">
+            🔗 Join
+          </button>
+        </div>
+        <div id="mp-status" class="hidden mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg px-3 py-1.5 flex items-center justify-center gap-2">
+          <span id="mp-status-text">Connecting...</span>
+          <button id="copy-room-btn" type="button" class="hidden px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] uppercase font-black">Copy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- End Screen Modal -->
+  <div id="end-screen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-black/55 backdrop-blur-sm">
+    <div class="glass-light rounded-3xl max-w-md w-full p-6 sm:p-7 text-center text-slate-900">
+      <div id="end-emoji" class="text-6xl mb-2">🎉</div>
+      <h2 id="end-title" class="text-3xl font-black tracking-tight text-slate-900">Attendance Safe!</h2>
+      <p id="end-subtitle" class="text-sm text-slate-600 mt-1 mb-5">You made it inside before the gate closed.</p>
+      <div class="grid grid-cols-2 gap-2.5 text-left text-xs bg-white/75 rounded-2xl p-3.5 mb-5 border border-slate-200/80">
+        <div>
+          <div class="text-[10px] uppercase font-bold text-slate-500">Time Left</div>
+          <div id="stat-time" class="text-base font-black text-slate-900 tabular-nums">0.0s</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase font-bold text-slate-500">Status</div>
+          <div id="stat-status" class="text-base font-black text-emerald-700">Safe! ✅</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase font-bold text-slate-500">Bonks / Salutes</div>
+          <div id="stat-bonks" class="text-base font-black text-amber-700 tabular-nums">0</div>
+        </div>
+        <div>
+          <div class="text-[10px] uppercase font-bold text-slate-500">Memes Found</div>
+          <div id="stat-memes" class="text-base font-black text-sky-700 tabular-nums">0/5</div>
+        </div>
+      </div>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="replay-btn" class="btn-pop flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-rose-800 to-amber-700 text-white font-black text-sm uppercase tracking-wider shadow-lg">
+          ↺ Play Again
+        </button>
+        <button id="end-roam-btn" class="btn-pop py-3 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm uppercase tracking-wider">
+          🗺️ Free Roam
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // AUDIO ENGINE (Synthesized Web Audio API - No External Assets)
+    // =========================================================================
+    const AudioSys = {
+      ctx: null,
+      muted: false,
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
+      tone(freq, dur, type = 'sine', vol = 0.12, slideTo = null) {
+        if (this.muted || !this.ctx) return;
+        const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+        g.gain.setValueAtTime(vol, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        o.connect(g); g.connect(this.ctx.destination);
+        o.start(t); o.stop(t + dur);
+      },
+      whistle() {
+        if (this.muted || !this.ctx) return;
+        this.tone(2400, 0.12, 'triangle', 0.08, 2800);
+        setTimeout(() => this.tone(2650, 0.18, 'triangle', 0.08, 2200), 110);
+      },
+      bonk() {
+        this.tone(260, 0.12, 'square', 0.14, 90);
+        setTimeout(() => this.tone(520, 0.1, 'sine', 0.12, 180), 40);
+      },
+      pickup() {
+        this.tone(523, 0.09, 'triangle', 0.12, 784);
+        setTimeout(() => this.tone(784, 0.14, 'triangle', 0.12, 1046), 80);
+      },
+      meme() {
+        [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.12, 'triangle', 0.1), i * 65));
+      },
+      win() {
+        [523, 659, 784, 1046, 1318].forEach((f, i) => setTimeout(() => this.tone(f, 0.25, 'triangle', 0.13), i * 100));
+      },
+      fail() {
+        [320, 280, 220, 150].forEach((f, i) => setTimeout(() => this.tone(f, 0.28, 'sawtooth', 0.08), i * 140));
+      },
+      step() {
+        this.tone(110 + Math.random() * 40, 0.04, 'sine', 0.03, 60);
+      },
+      gateCreak() {
+        this.tone(140, 0.35, 'sawtooth', 0.03, 95);
+      },
+      gunshot() {
+        if (this.muted || !this.ctx) return;
+        this.tone(190, 0.14, 'sawtooth', 0.18, 42);
+        this.tone(880, 0.06, 'square', 0.08, 180);
+        // Short noise burst for punchy blaster snap
+        const bufSize = Math.floor(this.ctx.sampleRate * 0.08);
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.22;
+        src.connect(g); g.connect(this.ctx.destination);
+        src.start();
+      },
+      salute() {
+        this.tone(523, 0.08, 'triangle', 0.09, 659);
+        setTimeout(() => this.tone(784, 0.12, 'triangle', 0.09, 1046), 70);
+      }
+    };
+
+    // =========================================================================
+    // CANVAS TEXTURE GENERATORS (Crisp Signage, Bricks, Crest, Windows)
+    // =========================================================================
+    function makeSignTexture(text, bg, fg, w = 512, h = 128, font = 'bold 54px Georgia, serif') {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = fg; ctx.font = font;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(text, w / 2, h / 2);
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeBlackBoardTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 192;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 512, 192);
+      grad.addColorStop(0, '#102418'); grad.addColorStop(1, '#09150f');
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 192);
+      ctx.strokeStyle = '#d4af37'; ctx.lineWidth = 5; ctx.strokeRect(8, 8, 496, 176);
+      ctx.fillStyle = '#f8f8f0';
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 42px Georgia, serif';
+      ctx.fillText('TECHNOCRATS', 256, 84);
+      ctx.font = 'bold 20px Arial, sans-serif';
+      ctx.fillStyle = '#e5e7eb';
+      ctx.fillText('T.I.T. GROUP OF INSTITUTIONS, BHOPAL', 256, 128);
+      // Small crest circle
+      ctx.strokeStyle = '#e5e7eb'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(256, 36, 16, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(256, 24); ctx.lineTo(256, 48); ctx.stroke();
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makeCrestTexture() {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f0dec1'; ctx.fillRect(0, 0, 128, 128);
+      ctx.strokeStyle = '#5c2618'; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(64, 64, 44, 0, Math.PI * 2); ctx.stroke();
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(64, 64, 32, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#5c2618';
+      ctx.fillRect(60, 26, 8, 60);
+      ctx.fillRect(42, 46, 44, 6);
+      ctx.font = 'bold 12px Georgia'; ctx.textAlign = 'center';
+      ctx.fillText('TIT', 64, 100);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function makePaverTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#dfd0b8'; ctx.fillRect(0, 0, 512, 512);
+      // Diagonal red & cream stripes matching photo
+      ctx.fillStyle = '#b95a4b';
+      for (let i = -512; i < 1024; i += 128) {
+        ctx.beginPath();
+        ctx.moveTo(i, 0); ctx.lineTo(i + 56, 0);
+        ctx.lineTo(i + 56 - 256, 512); ctx.lineTo(i - 256, 512);
+        ctx.closePath(); ctx.fill();
+      }
+      // Subtle brick grid
+      ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 2;
+      for (let y = 0; y < 512; y += 32) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke();
+      }
+      for (let x = 0; x < 512; x += 64) {
+        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 5);
+      return tex;
+    }
+
+    function makeRoadTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#555b62'; ctx.fillRect(0, 0, 512, 256);
+      // Subtle asphalt noise
+      for (let i = 0; i < 1800; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+        ctx.fillRect(Math.random() * 512, Math.random() * 256, 3, 3);
+      }
+      // Zebra crossing stripes
+      ctx.fillStyle = '#f1f5f9';
+      for (let x = 24; x < 490; x += 48) {
+        ctx.fillRect(x, 128, 28, 96);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.anisotropy = 4;
+      return tex;
+    }
+
+    function makeMemePosterTexture(title, sub, bg1, bg2, emoji) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 320;
+      const ctx = c.getContext('2d');
+      const g = ctx.createLinearGradient(0, 0, 256, 320);
+      g.addColorStop(0, bg1); g.addColorStop(1, bg2);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, 256, 320);
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, 246, 310);
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+      ctx.font = '900 28px Impact, Arial Black, sans-serif';
+      ctx.fillText(title, 128, 60);
+      ctx.font = '88px sans-serif';
+      ctx.fillText(emoji, 128, 190);
+      ctx.font = '900 24px Impact, Arial Black, sans-serif';
+      ctx.fillText(sub, 128, 275);
+      return new THREE.CanvasTexture(c);
+    }
+
+    // =========================================================================
+    // THREE.JS SCENE SETUP
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputEncoding = THREE.sRGBEncoding;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87c6f5);
+    scene.fog = new THREE.Fog(0xc6e2f7, 65, 190);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 300);
+    camera.position.set(0, 9, 44);
+
+    // Bright Bhopal Daylight Lighting
+    const hemiLight = new THREE.HemisphereLight(0xdff2ff, 0x9c8265, 0.78);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff4d6, 1.15);
+    sunLight.position.set(35, 55, 38);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 160;
+    const sd = 52;
+    sunLight.shadow.camera.left = -sd; sunLight.shadow.camera.right = sd;
+    sunLight.shadow.camera.top = sd; sunLight.shadow.camera.bottom = -sd;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    // Shared Materials (matching TIT Bhopal Cream/Beige Neoclassical Palette)
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf1e0c5, roughness: 0.78 });
+    const creamDarkMat = new THREE.MeshStandardMaterial({ color: 0xdcc39e, roughness: 0.82 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xfaf2e4, roughness: 0.7 });
+    const ironMat = new THREE.MeshStandardMaterial({ color: 0x1e1b18, metalness: 0.7, roughness: 0.35 });
+    const winMat = new THREE.MeshStandardMaterial({ color: 0x171a21, roughness: 0.25, metalness: 0.3 });
+    const maroonMat = new THREE.MeshStandardMaterial({ color: 0x5c2318, roughness: 0.6 });
+
+    const colliders = []; // { x, z, hw, hd } AABB boxes for collision
+
+    // =========================================================================
+    // WORLD BUILDER: TIT COLLEGE BHOPAL REPLICA
+    // =========================================================================
+    function buildGround() {
+      // Base distant lawn
+      const lawn = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, 240),
+        new THREE.MeshStandardMaterial({ color: 0x6ea04c, roughness: 0.95 })
+      );
+      lawn.rotation.x = -Math.PI / 2; lawn.position.y = -0.05; lawn.receiveShadow = true;
+      scene.add(lawn);
+
+      // Asphalt Road outside the gate with bold Zebra Crossing
+      const road = new THREE.Mesh(
+        new THREE.PlaneGeometry(110, 26),
+        new THREE.MeshStandardMaterial({ map: makeRoadTexture(), roughness: 0.9 })
+      );
+      road.rotation.x = -Math.PI / 2; road.position.set(0, 0.01, 29); road.receiveShadow = true;
+      scene.add(road);
+
+      // Campus Courtyard Plaza (Red & Cream Diagonal Interlocking Pavers)
+      const plaza = new THREE.Mesh(
+        new THREE.PlaneGeometry(76, 62),
+        new THREE.MeshStandardMaterial({ map: makePaverTexture(), roughness: 0.85 })
+      );
+      plaza.rotation.x = -Math.PI / 2; plaza.position.set(0, 0.02, -13); plaza.receiveShadow = true;
+      scene.add(plaza);
+    }
+
+    // Gate Leaf Pivot references for closing animation
+    const gatePivots = { leftL: null, leftR: null, rightL: null, rightR: null };
+
+    function createIronGateLeaf(width, height, hingeLeft) {
+      const pivot = new THREE.Group();
+      const dir = hingeLeft ? 1 : -1;
+      const barCount = 8;
+      // Top & bottom horizontal rails
+      [0.3, height * 0.5, height - 0.6].forEach(y => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(width, 0.14, 0.14), ironMat);
+        rail.position.set(dir * width / 2, y, 0);
+        rail.castShadow = true;
+        pivot.add(rail);
+      });
+      // Vertical bars with arched top profile
+      for (let i = 0; i <= barCount; i++) {
+        const frac = i / barCount;
+        const x = dir * (frac * width);
+        const archH = height - 0.3 + Math.sin(frac * Math.PI) * 1.1;
+        const bar = new THREE.Mesh(new THREE.BoxGeometry(0.11, archH, 0.11), ironMat);
+        bar.position.set(x, archH / 2, 0);
+        bar.castShadow = true;
+        pivot.add(bar);
+        // Decorative spear tip
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.35, 6), ironMat);
+        tip.position.set(x, archH + 0.15, 0);
+        pivot.add(tip);
+      }
+      return pivot;
+    }
+
+    function createPediment(width, height, depth, mat) {
+      const shape = new THREE.Shape();
+      shape.moveTo(-width / 2, 0);
+      shape.lineTo(width / 2, 0);
+      shape.lineTo(0, height);
+      shape.closePath();
+      const geom = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.position.z = -depth / 2;
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function buildMainGate() {
+      const gZ = 16; // Gate Z position
+      const crestTex = makeCrestTexture();
+      const crestMat = new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.7 });
+
+      // Left & Right Main Gate Towers
+      [-17.5, 17.5].forEach(x => {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(5.6, 13.5, 4.4), creamMat);
+        tower.position.set(x, 6.75, gZ); tower.castShadow = true; tower.receiveShadow = true;
+        scene.add(tower);
+        // Cornice top
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.8, 5.0), trimMat);
+        cap.position.set(x, 13.7, gZ); scene.add(cap);
+        const cap2 = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.4, 4.7), creamDarkMat);
+        cap2.position.set(x, 14.3, gZ); scene.add(cap2);
+        // Crest medallion on front
+        const crest = new THREE.Mesh(new THREE.CircleGeometry(1.15, 24), crestMat);
+        crest.position.set(x, 10.6, gZ + 2.25); scene.add(crest);
+        // Side pedestrian arch base
+        const archWall = new THREE.Mesh(new THREE.BoxGeometry(4.2, 5.6, 3.6), creamMat);
+        archWall.position.set(x < 0 ? x - 4.7 : x + 4.7, 2.8, gZ);
+        archWall.castShadow = true; scene.add(archWall);
+        const darkOpening = new THREE.Mesh(new THREE.BoxGeometry(2.3, 3.2, 3.7), winMat);
+        darkOpening.position.set(x < 0 ? x - 4.7 : x + 4.7, 1.6, gZ); scene.add(darkOpening);
+
+        colliders.push({ x, z: gZ, hw: 2.9, hd: 2.3 });
+        colliders.push({ x: x < 0 ? x - 4.7 : x + 4.7, z: gZ, hw: 2.2, hd: 1.9 });
+      });
+
+      // Central Guard Booth between the twin gates
+      const booth = new THREE.Mesh(new THREE.BoxGeometry(5.8, 5.8, 3.8), creamMat);
+      booth.position.set(0, 2.9, gZ); booth.castShadow = true; booth.receiveShadow = true;
+      scene.add(booth);
+      const boothCap = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.5, 4.3), trimMat);
+      boothCap.position.set(0, 6.0, gZ); scene.add(boothCap);
+      const boothWin = new THREE.Mesh(new THREE.BoxGeometry(2.8, 2.1, 3.9), winMat);
+      boothWin.position.set(0, 2.4, gZ); scene.add(boothWin);
+      colliders.push({ x: 0, z: gZ, hw: 3.0, hd: 2.0 });
+
+      // Twin Gate Arches with "TECHNOCRATS" (Left) & "TIT GROUP" (Right)
+      const arches = [
+        { x: -8.8, label: 'TECHNOCRATS', leftKey: 'leftL', rightKey: 'leftR' },
+        { x: 8.8, label: 'TIT GROUP', leftKey: 'rightL', rightKey: 'rightR' }
+      ];
+      arches.forEach(a => {
+        // Lintel beam above entrance
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(12.2, 2.6, 3.6), creamMat);
+        beam.position.set(a.x, 7.6, gZ); beam.castShadow = true; scene.add(beam);
+
+        // Triangular Pediment on top
+        const ped = createPediment(12.4, 3.0, 3.4, creamMat);
+        ped.position.set(a.x, 8.9, gZ); scene.add(ped);
+        const pedCrest = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), crestMat);
+        pedCrest.position.set(a.x, 10.1, gZ + 1.75); scene.add(pedCrest);
+
+        // Crisp Canvas Signage
+        const signTex = makeSignTexture(a.label, '#f1e0c5', '#5c2318', 512, 96, 'bold 58px Georgia, serif');
+        const signFront = new THREE.Mesh(
+          new THREE.PlaneGeometry(9.6, 1.8),
+          new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.7 })
+        );
+        signFront.position.set(a.x, 7.55, gZ + 1.82); scene.add(signFront);
+        const signBack = signFront.clone();
+        signBack.rotation.y = Math.PI; signBack.position.z = gZ - 1.82; scene.add(signBack);
+
+        // Ornate black wrought-iron double gates
+        const gateWidth = 5.4;
+        const leftLeaf = createIronGateLeaf(gateWidth, 5.2, true);
+        leftLeaf.position.set(a.x - 5.45, 0, gZ);
+        scene.add(leftLeaf);
+        const rightLeaf = createIronGateLeaf(gateWidth, 5.2, false);
+        rightLeaf.position.set(a.x + 5.45, 0, gZ);
+        scene.add(rightLeaf);
+
+        gatePivots[a.leftKey] = leftLeaf;
+        gatePivots[a.rightKey] = rightLeaf;
+      });
+
+      // Black Angled Side Signboards
+      const boardTex = makeBlackBoardTexture();
+      const boardMat = new THREE.MeshStandardMaterial({ map: boardTex, roughness: 0.35, metalness: 0.2 });
+      [-26.5, 26.5].forEach((x, idx) => {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.6, 0.4), boardMat);
+        board.position.set(x, 1.8, gZ + 1.2);
+        board.rotation.y = idx === 0 ? 0.28 : -0.28;
+        board.castShadow = true; scene.add(board);
+      });
+
+      // Central White-Curbed Planter Island with Red Pots & Palm Plants
+      const curb = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.2, 3.4, 0.38, 24),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 })
+      );
+      curb.scale.set(1.25, 1, 0.72);
+      curb.position.set(0, 0.19, gZ + 4.3);
+      curb.receiveShadow = true; scene.add(curb);
+      const soil = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.85, 2.85, 0.42, 24),
+        new THREE.MeshStandardMaterial({ color: 0x3b6e2f, roughness: 0.95 })
+      );
+      soil.scale.set(1.22, 1, 0.68);
+      soil.position.set(0, 0.2, gZ + 4.3); scene.add(soil);
+      // Red flower pots + green fronds
+      const potMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.6 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.75 });
+      for (let i = -2; i <= 2; i++) {
+        const px = i * 1.3;
+        const pz = gZ + 4.3 + (Math.abs(i) % 2 === 0 ? 0.5 : -0.5);
+        const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.55, 10), potMat);
+        pot.position.set(px, 0.5, pz); pot.castShadow = true; scene.add(pot);
+        for (let f = 0; f < 5; f++) {
+          const frond = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.3, 5), leafMat);
+          frond.position.set(px, 1.05, pz);
+          frond.rotation.z = Math.cos(f * 1.25) * 0.7;
+          frond.rotation.x = Math.sin(f * 1.25) * 0.7;
+          scene.add(frond);
+        }
+      }
+      colliders.push({ x: 0, z: gZ + 4.3, hw: 3.6, hd: 2.0 });
+
+      // Boundary walls extending left & right
+      [-40, 40].forEach(x => {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(24, 3.8, 0.9), creamMat);
+        wall.position.set(x, 1.9, gZ); wall.castShadow = true; wall.receiveShadow = true;
+        scene.add(wall);
+        const wallCap = new THREE.Mesh(new THREE.BoxGeometry(24.2, 0.35, 1.2), trimMat);
+        wallCap.position.set(x, 3.9, gZ); scene.add(wallCap);
+        colliders.push({ x, z: gZ, hw: 12, hd: 0.7 });
+      });
+    }
+
+    function buildOvalGarden() {
+      const gz = -11;
+      // Outer oval curb
+      const curb = new THREE.Mesh(
+        new THREE.CylinderGeometry(7.5, 7.8, 0.35, 32),
+        new THREE.MeshStandardMaterial({ color: 0xf1ece1, roughness: 0.85 })
+      );
+      curb.scale.set(1.35, 1, 0.72);
+      curb.position.set(0, 0.17, gz); curb.receiveShadow = true; scene.add(curb);
+
+      // Yellow-green trimmed hedge ring
+      const hedge = new THREE.Mesh(
+        new THREE.CylinderGeometry(6.8, 7.0, 0.85, 32),
+        new THREE.MeshStandardMaterial({ color: 0x99b83c, roughness: 0.9 })
+      );
+      hedge.scale.set(1.32, 1, 0.68);
+      hedge.position.set(0, 0.55, gz); hedge.castShadow = true; hedge.receiveShadow = true; scene.add(hedge);
+
+      // Inner dark green lawn bed
+      const bed = new THREE.Mesh(
+        new THREE.CylinderGeometry(5.6, 5.6, 0.95, 28),
+        new THREE.MeshStandardMaterial({ color: 0x467c32, roughness: 0.95 })
+      );
+      bed.scale.set(1.3, 1, 0.64);
+      bed.position.set(0, 0.55, gz); scene.add(bed);
+
+      // Decorative fountain in the middle
+      const basin = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.9, 1.6, 0.8, 16),
+        creamDarkMat
+      );
+      basin.position.set(0, 1.25, gz); basin.castShadow = true; scene.add(basin);
+      const water = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.65, 1.65, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.4 })
+      );
+      water.position.set(0, 1.66, gz); scene.add(water);
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.45, 1.8, 12), trimMat);
+      spire.position.set(0, 2.1, gz); scene.add(spire);
+      const topBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.25, 0.35, 14), trimMat);
+      topBowl.position.set(0, 2.8, gz); scene.add(topBowl);
+
+      // Small flowering shrubs
+      const shrubColors = [0x2f7a3e, 0xd946ef, 0xe11d48, 0xfacc15];
+      for (let i = 0; i < 8; i++) {
+        const ang = (i / 8) * Math.PI * 2;
+        const sx = Math.cos(ang) * 5.2;
+        const sz = gz + Math.sin(ang) * 2.5;
+        const bush = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.55, 0),
+          new THREE.MeshStandardMaterial({ color: shrubColors[i % shrubColors.length], roughness: 0.8 })
+        );
+        bush.position.set(sx, 1.3, sz); bush.castShadow = true; scene.add(bush);
+      }
+
+      colliders.push({ x: 0, z: gz, hw: 8.6, hd: 4.5 });
+    }
+
+    function buildAcademicBuilding() {
+      const bz = -36; // Far end of courtyard
+      // Main long cream neoclassical facade
+      const body = new THREE.Mesh(new THREE.BoxGeometry(58, 15.5, 13), creamMat);
+      body.position.set(0, 7.75, bz); body.castShadow = true; body.receiveShadow = true;
+      scene.add(body);
+
+      // Roof cornice band
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(59.2, 0.9, 14.0), trimMat);
+      roof.position.set(0, 15.8, bz); scene.add(roof);
+
+      // 3 Triangular Pediments across the grand facade
+      [-20, 0, 20].forEach(x => {
+        const ped = createPediment(13.5, 3.6, 1.6, creamMat);
+        ped.position.set(x, 16.2, bz + 6.4); scene.add(ped);
+        // Facade wings popping slightly forward
+        const wing = new THREE.Mesh(new THREE.BoxGeometry(13.4, 15.5, 1.2), creamMat);
+        wing.position.set(x, 7.75, bz + 6.6); wing.castShadow = true; scene.add(wing);
+      });
+
+      // Rows of dark rectangular windows across 3 floors
+      for (let floor = 0; floor < 3; floor++) {
+        const wy = 3.2 + floor * 4.4;
+        for (let wx = -25; wx <= 25; wx += 4.2) {
+          const wMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.3, 0.3), winMat);
+          wMesh.position.set(wx, wy, bz + 7.25);
+          scene.add(wMesh);
+        }
+      }
+
+      // Tall Classical Columns along the wings
+      [-26, -14, -7, 7, 14, 26].forEach(cx => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 14.2, 12), trimMat);
+        col.position.set(cx, 7.2, bz + 7.7); col.castShadow = true; scene.add(col);
+      });
+
+      // Projecting Central Entrance Portico (Goal Zone!)
+      const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.0, 6.2), trimMat);
+      porticoRoof.position.set(0, 6.6, bz + 9.8); porticoRoof.castShadow = true; scene.add(porticoRoof);
+      const porticoPed = createPediment(10.6, 2.4, 5.8, creamMat);
+      porticoPed.position.set(0, 7.1, bz + 9.8); scene.add(porticoPed);
+      [-4.2, 4.2].forEach(px => {
+        const pCol = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.45, 6.2, 10), trimMat);
+        pCol.position.set(px, 3.1, bz + 12.1); pCol.castShadow = true; scene.add(pCol);
+      });
+
+      // "T.I.T." lettering sign above portico
+      const titTex = makeSignTexture('T.I.T. BHOPAL', '#f1e0c5', '#5c2318', 512, 96, 'bold 54px Georgia, serif');
+      const titSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(8.6, 1.6),
+        new THREE.MeshStandardMaterial({ map: titTex })
+      );
+      titSign.position.set(0, 12.8, bz + 7.35); scene.add(titSign);
+
+      // Signature Tiered Central Dome rising behind the roof
+      const domeBase = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 4.8, 3.8, 16), creamMat);
+      domeBase.position.set(0, 17.8, bz - 1.5); scene.add(domeBase);
+      const domeDrum = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 2.8, 16), trimMat);
+      domeDrum.position.set(0, 21.0, bz - 1.5); scene.add(domeDrum);
+      const domeCap = new THREE.Mesh(
+        new THREE.SphereGeometry(3.45, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        creamDarkMat
+      );
+      domeCap.position.set(0, 22.3, bz - 1.5); scene.add(domeCap);
+      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.35, 2.2, 8), trimMat);
+      finial.position.set(0, 26.6, bz - 1.5); scene.add(finial);
+
+      // Glowing Green Goal Marker ring at the Portico Entrance
+      const goalRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.6, 3.3, 32),
+        new THREE.MeshBasicMaterial({ color: 0x10b981, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      );
+      goalRing.rotation.x = -Math.PI / 2;
+      goalRing.position.set(0, 0.08, bz + 10.6);
+      scene.add(goalRing);
+      window.goalRing = goalRing;
+      window.goalPos = new THREE.Vector3(0, 0, bz + 10.6);
+
+      colliders.push({ x: 0, z: bz, hw: 29.5, hd: 7.0 });
+    }
+
+    function buildTree(x, z, scale = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28 * scale, 0.42 * scale, 3.2 * scale, 8),
+        new THREE.MeshStandardMaterial({ color: 0x6b4f35, roughness: 0.9 })
+      );
+      trunk.position.y = 1.6 * scale; trunk.castShadow = true; g.add(trunk);
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0x3b7a37, roughness: 0.85 });
+      const c1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.1 * scale, 1), crownMat);
+      c1.position.y = 4.2 * scale; c1.castShadow = true; g.add(c1);
+      const c2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5 * scale, 1), new THREE.MeshStandardMaterial({ color: 0x4b9342, roughness: 0.85 }));
+      c2.position.set(0.8 * scale, 5.1 * scale, 0.4 * scale); g.add(c2);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+
+    function buildCanteen() {
+      const cx = -23, cz = -9;
+      const stall = new THREE.Mesh(new THREE.BoxGeometry(7.2, 3.4, 4.6), new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.8 }));
+      stall.position.set(cx, 1.7, cz); stall.castShadow = true; scene.add(stall);
+      const awning = new THREE.Mesh(new THREE.BoxGeometry(7.8, 0.4, 5.6), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.7 }));
+      awning.position.set(cx, 3.55, cz + 0.3); awning.rotation.x = 0.12; scene.add(awning);
+      const signTex = makeSignTexture('CHAI TAPRI & CANTEEN', '#78350f', '#fef08a', 512, 96, 'bold 42px Arial, sans-serif');
+      const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.8, 1.2), new THREE.MeshStandardMaterial({ map: signTex }));
+      sign.position.set(cx, 4.25, cz + 2.35); scene.add(sign);
+      colliders.push({ x: cx, z: cz, hw: 3.7, hd: 2.5 });
+    }
+
+    // Interactive Meme Billboards
+    const MEME_DATA = [
+      { id: 0, x: -13, z: 4, top: '75% ATTENDANCE', bottom: 'ME AT 9:01 AM', emoji: '😭🏃‍♂️', caption: 'When the TIT gate starts closing and you still have 50m left.', bg1: '#f59e0b', bg2: '#dc2626' },
+      { id: 1, x: 14, z: 1, top: 'PROXY LAGA DE BHAI', bottom: 'CHAI MERI TARAF SE', emoji: '🤝☕', caption: 'True engineering friendship is forged before roll call.', bg1: '#0ea5e9', bg2: '#4f46e5' },
+      { id: 2, x: -19, z: -12, top: 'BUNK CLASS?', bottom: 'CHAI PEENE CHALE!', emoji: '🫖😎', caption: 'Canteen tapri has better attendance than the 9 AM lecture.', bg1: '#10b981', bg2: '#0f766e' },
+      { id: 3, x: 19, z: -16, top: 'GUARD: ID CARD?', bottom: 'ME: THROWS SAMOSA', emoji: '🥟💨', caption: 'Desperate times call for crispy samosa distractions.', bg1: '#ec4899', bg2: '#9333ea' },
+      { id: 4, x: 0, z: -22, top: 'GATE BAND HO GAYA', bottom: 'MISSION PASSED!', emoji: '🎉🏛️', caption: 'Reached the main dome portico before detention!', bg1: '#eab308', bg2: '#ea580c' }
+    ];
+    const memeObjects = [];
+
+    function buildMemeBoards() {
+      MEME_DATA.forEach(m => {
+        const g = new THREE.Group();
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 3.2, 8), ironMat);
+        post.position.y = 1.6; g.add(post);
+        const tex = makeMemePosterTexture(m.top, m.bottom, m.bg1, m.bg2, m.emoji);
+        const board = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.8, 0.16), new THREE.MeshStandardMaterial({ map: tex }));
+        board.position.y = 3.2; board.castShadow = true; g.add(board);
+        // Glowing base ring
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(1.1, 1.38, 24),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide })
+        );
+        ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; g.add(ring);
+        g.position.set(m.x, 0, m.z);
+        scene.add(g);
+        memeObjects.push({ data: m, group: g, board, ring, found: false });
+      });
+    }
+
+    // Bonus Pickups (Chai Cups & Samosas)
+    const pickups = [];
+    function spawnPickup(type, x, z) {
+      const g = new THREE.Group();
+      if (type === 'chai') {
+        const cup = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.2, 0.55, 10),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.4 })
+        );
+        cup.position.y = 0.7; g.add(cup);
+      } else {
+        const samosa = new THREE.Mesh(
+          new THREE.ConeGeometry(0.38, 0.55, 3),
+          new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.65 })
+        );
+        samosa.position.y = 0.7; samosa.rotation.z = 0.4; g.add(samosa);
+      }
+      g.position.set(x, 0, z);
+      scene.add(g);
+      pickups.push({ type, mesh: g, active: true });
+    }
+
+    function buildCampusExtras() {
+      buildTree(-28, 22, 1.2); buildTree(28, 22, 1.15);
+      buildTree(-26, 6, 1.1); buildTree(26, 5, 1.2);
+      buildTree(-28, -22, 1.3); buildTree(28, -22, 1.25);
+      buildTree(-16, -25, 1.0); buildTree(16, -25, 1.0);
+      buildCanteen();
+      buildMemeBoards();
+      // Chai & Samosa pickups
+      spawnPickup('chai', -8, 24);
+      spawnPickup('samosa', 8, 24);
+      spawnPickup('chai', -11, -3);
+      spawnPickup('samosa', 11, -4);
+      spawnPickup('chai', -18, -10);
+      spawnPickup('samosa', 10, -20);
+      spawnPickup('samosa', -8, -19);
+    }
+
+    // =========================================================================
+    // CHARACTERS: STUDENT (PLAYER) & SECURITY GUARDS (AI)
+    // =========================================================================
+    function createStudent() {
+      const g = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xd29c72, roughness: 0.7 });
+      const shirt = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.75 });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+      const bagMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.7 });
+
+      // Body
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.95, 0.45), shirt);
+      torso.position.y = 1.35; torso.castShadow = true; g.add(torso);
+      // ID Lanyard
+      const id = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.04), new THREE.MeshStandardMaterial({ color: 0xfef08a }));
+      id.position.set(0, 1.35, 0.24); g.add(id);
+      // Backpack
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.72, 0.32), bagMat);
+      bag.position.set(0, 1.38, -0.35); bag.castShadow = true; g.add(bag);
+      // Head
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 14, 14), skin);
+      head.position.y = 2.1; head.castShadow = true; g.add(head);
+      // Hair
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.33, 12, 8, 0, Math.PI * 2, 0, Math.PI / 1.9), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+      hair.position.set(0, 2.16, -0.02); g.add(hair);
+      // Legs
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.85, 0.3), pants);
+      leftLeg.position.set(-0.19, 0.45, 0); leftLeg.castShadow = true; g.add(leftLeg);
+      const rightLeg = leftLeg.clone(); rightLeg.position.x = 0.19; g.add(rightLeg);
+
+      // Right arm + 3D Blaster/Gun (visible in Bihari Mode)
+      const gunArm = new THREE.Group();
+      gunArm.position.set(0.48, 1.48, 0.15);
+      const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.55), shirt);
+      armMesh.position.set(0, 0, 0.22); gunArm.add(armMesh);
+      const gunBody = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.72), new THREE.MeshStandardMaterial({ color: 0x18181b, metalness: 0.75, roughness: 0.25 }));
+      gunBody.position.set(0, 0.05, 0.62); gunArm.add(gunBody);
+      const gunBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.45, 8), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.8, roughness: 0.2 }));
+      gunBarrel.rotation.x = Math.PI / 2; gunBarrel.position.set(0, 0.09, 0.96); gunArm.add(gunBarrel);
+      const muzzleFlash = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
+      muzzleFlash.position.set(0, 0.09, 1.24); muzzleFlash.visible = false; gunArm.add(muzzleFlash);
+      gunArm.visible = false;
+      g.add(gunArm);
+
+      // Swag Aura Ring (visible in Bihari Mode)
+      const aura = new THREE.Mesh(
+        new THREE.RingGeometry(0.85, 1.12, 24),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+      );
+      aura.rotation.x = -Math.PI / 2; aura.position.y = 0.06; aura.visible = false;
+      g.add(aura);
+
+      g.userData = { leftLeg, rightLeg, gunArm, muzzleFlash, aura };
+      return g;
+    }
+
+    const GUARD_LINES = [
+      'Oye! ID card dikha!',
+      'Late entry band!',
+      'Principal sir ke paas chal!',
+      'Bhaag kahan raha hai?!',
+      'Gate band ho raha hai!'
+    ];
+
+    const RESPECT_LINES = [
+      'Pranam Boss! 🙏',
+      'Jiye ho Sher! 🦁',
+      'Gate khula hai sir, jaiye!',
+      'Full respect bhaiya! 🫡',
+      'Aaiye Sir, Swagat hai!'
+    ];
+
+    function createGuard(x, z, patrolPts) {
+      const g = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: 0xc88d63, roughness: 0.75 });
+      const uniform = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.75 }); // Blue uniform from photo
+      const capMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.65 });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.8 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.84, 1.0, 0.5), uniform);
+      torso.position.y = 1.4; torso.castShadow = true; g.add(torso);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 14, 14), skin);
+      head.position.y = 2.18; head.castShadow = true; g.add(head);
+      // Mustache
+      const stache = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.06, 0.06), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+      stache.position.set(0, 2.08, 0.3); g.add(stache);
+      // Security Cap
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.18, 12), capMat);
+      cap.position.y = 2.48; g.add(cap);
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 0.25), capMat);
+      brim.position.set(0, 2.42, 0.3); g.add(brim);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.88, 0.32), pants);
+      leftLeg.position.set(-0.2, 0.45, 0); g.add(leftLeg);
+      const rightLeg = leftLeg.clone(); rightLeg.position.x = 0.2; g.add(rightLeg);
+
+      // Articulated Right Arm for Crisp Salute Animation
+      const rightArm = new THREE.Group();
+      rightArm.position.set(0.54, 1.78, 0);
+      const armGeo = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.78, 0.22), uniform);
+      armGeo.position.y = -0.32; rightArm.add(armGeo);
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.18), skin);
+      hand.position.y = -0.74; rightArm.add(hand);
+      g.add(rightArm);
+
+      // Spinning Dizzy Stars (shown when bonked)
+      const starsGroup = new THREE.Group();
+      for (let i = 0; i < 3; i++) {
+        const star = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.16, 0),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15 })
+        );
+        const a = (i / 3) * Math.PI * 2;
+        star.position.set(Math.cos(a) * 0.55, 2.85, Math.sin(a) * 0.55);
+        starsGroup.add(star);
+      }
+      starsGroup.visible = false;
+      g.add(starsGroup);
+
+      g.position.set(x, 0, z);
+      scene.add(g);
+
+      // Speech bubble element
+      const bubble = document.createElement('div');
+      bubble.className = 'hidden fixed px-3 py-1 rounded-full bg-white text-slate-900 font-black text-xs shadow-lg border-2 border-slate-900 whitespace-nowrap -translate-x-1/2 -translate-y-full';
+      document.getElementById('speech-layer').appendChild(bubble);
+
+      return {
+        mesh: g, leftLeg, rightLeg, rightArm, starsGroup, bubble,
+        patrolPts, ptIdx: 0,
+        stunTimer: 0, whistleCooldown: 0, saluteTimer: 0,
+        speechTimer: 0, chasing: false
+      };
+    }
+
+    // Build entire TIT College Bhopal world
+    buildGround();
+    buildMainGate();
+    buildOvalGarden();
+    buildAcademicBuilding();
+    buildCampusExtras();
+
+    // Glowing Battle Arena Ring in the Courtyard
+    const arenaRing = new THREE.Mesh(
+      new THREE.RingGeometry(13.5, 14.3, 48),
+      new THREE.MeshBasicMaterial({ color: 0xd946ef, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    arenaRing.rotation.x = -Math.PI / 2;
+    arenaRing.position.set(0, 0.09, 2);
+    arenaRing.visible = false;
+    scene.add(arenaRing);
+
+    const player = createStudent();
+    player.position.set(0, 0, 32); // Start outside the zebra crossing!
+    scene.add(player);
+
+    // =========================================================================
+    // 2-PLAYER ONLINE MULTIPLAYER (PeerJS WebRTC)
+    // =========================================================================
+    let peer = null;
+    let mpConn = null;
+    let mpConnected = false;
+    let mpIsHost = false;
+    let mpRoomCode = '';
+    let mpSendTimer = 0;
+
+    // Friend 3D student avatar (Green shirt + yellow nametag)
+    const remotePlayer = createStudent();
+    remotePlayer.children[0].material = new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.75 });
+    remotePlayer.visible = false;
+    scene.add(remotePlayer);
+
+    const remoteLabel = document.createElement('div');
+    remoteLabel.className = 'hidden fixed px-2.5 py-0.5 rounded-full bg-emerald-500 text-white font-black text-[10px] shadow-lg border border-white -translate-x-1/2 -translate-y-full pointer-events-none';
+    remoteLabel.textContent = 'FRIEND';
+    document.getElementById('speech-layer').appendChild(remoteLabel);
+
+    const remoteTarget = { x: 2, y: 0, z: 32, yaw: Math.PI, moving: false };
+
+    function setMpStatus(text, showCopy = false) {
+      const box = document.getElementById('mp-status');
+      const txt = document.getElementById('mp-status-text');
+      const copyBtn = document.getElementById('copy-room-btn');
+      if (!box || !txt) return;
+      box.classList.remove('hidden');
+      txt.textContent = text;
+      copyBtn.classList.toggle('hidden', !showCopy);
+    }
+
+    function setupMpConnection(conn) {
+      mpConn = conn;
+      conn.on('open', () => {
+        mpConnected = true;
+        remotePlayer.visible = true;
+        setMpStatus(`Connected! Playing with Friend 🎉`, false);
+        showToast('🟢 Friend joined the campus!', 'bg-emerald-600 text-white');
+        if (mpIsHost) {
+          conn.send({ type: 'start', mode: selectedMode, roam: gameState === 'roam' });
+        }
+      });
+      conn.on('data', data => {
+        if (!data || !data.type) return;
+        if (data.type === 'state') {
+          remoteTarget.x = data.x;
+          remoteTarget.y = data.y;
+          remoteTarget.z = data.z;
+          remoteTarget.yaw = data.yaw;
+          remoteTarget.moving = data.moving;
+        } else if (data.type === 'start') {
+          selectedMode = data.mode || 'medium';
+          startGame(Boolean(data.roam));
+          showToast(`🎮 Host started ${MODE_CONFIGS[selectedMode].name} Mode!`, 'bg-sky-600 text-white');
+        } else if (data.type === 'fire') {
+          spawnRemoteProjectile(data.pos, data.vel, data.isBullet);
+        } else if (data.type === 'hit' && selectedMode === 'arena') {
+          applyArenaDamageToMe(data.dmg || 20);
+        } else if (data.type === 'ko' && selectedMode === 'arena') {
+          myArenaKills++;
+          enemyHp = 100;
+          updateArenaHUD();
+          showToast('🏆 KO! +1 Point!', 'bg-fuchsia-600 text-white');
+        }
+      });
+      conn.on('close', () => {
+        mpConnected = false;
+        remotePlayer.visible = false;
+        remoteLabel.classList.add('hidden');
+        showToast('Friend disconnected.', 'bg-rose-700 text-white');
+      });
+    }
+
+    function spawnRemoteProjectile(pos, vel, isBullet) {
+      const proj = isBullet
+        ? new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.75), new THREE.MeshBasicMaterial({ color: 0xfef08a }))
+        : new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.45, 3), new THREE.MeshStandardMaterial({ color: 0xf59e0b }));
+      proj.position.set(pos.x, pos.y, pos.z);
+      scene.add(proj);
+      projectiles.push({ mesh: proj, vel: new THREE.Vector3(vel.x, vel.y, vel.z), life: isBullet ? 1.4 : 2.2, isBullet });
+      if (isBullet) AudioSys.gunshot(); else AudioSys.bonk();
+    }
+
+    document.getElementById('host-btn').addEventListener('click', () => {
+      if (typeof Peer === 'undefined') {
+        setMpStatus('PeerJS failed to load. Check internet connection.', false);
+        return;
+      }
+      mpIsHost = true;
+      mpRoomCode = 'TIT-' + Math.floor(1000 + Math.random() * 9000);
+      setMpStatus(`Creating room ${mpRoomCode}...`, false);
+      if (peer) peer.destroy();
+      peer = new Peer(mpRoomCode);
+      peer.on('open', id => {
+        setMpStatus(`Room Ready: ${id} (Share this code!)`, true);
+      });
+      peer.on('connection', conn => setupMpConnection(conn));
+      peer.on('error', err => setMpStatus(`Error: ${err.type}`, false));
+    });
+
+    document.getElementById('join-btn').addEventListener('click', () => {
+      const code = document.getElementById('join-code-input').value.trim().toUpperCase();
+      if (!code) {
+        setMpStatus('Enter your friend\'s room code first!', false);
+        return;
+      }
+      if (typeof Peer === 'undefined') {
+        setMpStatus('PeerJS failed to load. Check internet connection.', false);
+        return;
+      }
+      mpIsHost = false;
+      setMpStatus(`Joining ${code}...`, false);
+      if (peer) peer.destroy();
+      peer = new Peer();
+      peer.on('open', () => {
+        const conn = peer.connect(code, { reliable: false });
+        setupMpConnection(conn);
+      });
+      peer.on('error', err => setMpStatus(`Could not join: ${err.type}`, false));
+    });
+
+    document.getElementById('copy-room-btn').addEventListener('click', () => {
+      const ta = document.createElement('textarea');
+      ta.value = mpRoomCode;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast(`📋 Copied room code: ${mpRoomCode}`, 'bg-emerald-600 text-white');
+    });
+
+    const guards = [
+      createGuard(-8.5, 13.5, [[-9.5, 13.5], [-4.5, 10.5], [-10.5, 5.5]]),
+      createGuard(8.5, 13.5, [[9.5, 13.5], [4.5, 10.5], [10.5, 5.5]]),
+      createGuard(0, -1, [[-9, -2], [9, -2], [11, -14], [-11, -14]])
+    ];
+
+    // Thrown Samosa Projectiles
+    const projectiles = [];
+
+    // =========================================================================
+    // MODE CONFIGS, CAMERA MODES & GAME STATE
+    // =========================================================================
+    const MODE_CONFIGS = {
+      easy: {
+        name: 'Easy', time: 65, guardSpeed: 3.7, activeGuards: 2, gateCloseSpan: 45,
+        desc: 'Relaxed 65s timer, slower guards & fewer patrols.'
+      },
+      medium: {
+        name: 'Medium', time: 45, guardSpeed: 5.2, activeGuards: 3, gateCloseSpan: 28,
+        desc: 'Balanced 45s timer, normal guard patrol & speed.'
+      },
+      hard: {
+        name: 'Hard', time: 30, guardSpeed: 6.7, activeGuards: 3, gateCloseSpan: 20,
+        desc: 'Intense 30s timer, fast aggressive guards & rapid gate swing.'
+      },
+      bihari: {
+        name: 'Bihari Mode', time: 90, guardSpeed: 4.0, activeGuards: 3, gateCloseSpan: 999,
+        desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎'
+      },
+      arena: {
+        name: 'Battle Arena', time: 999, guardSpeed: 4.5, activeGuards: 0, gateCloseSpan: 999,
+        desc: '⚔️ 1v1 PvP Arena! Fight your friend with blaster shots inside the TIT Courtyard.'
+      }
+    };
+    const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
+    let selectedMode = 'medium';
+    let camModeIdx = 0;
+
+    let myHp = 100;
+    let enemyHp = 100;
+    let myArenaKills = 0;
+    let friendArenaKills = 0;
+    let TOTAL_TIME = 45;
+    let gameState = 'menu'; // 'menu' | 'playing' | 'roam' | 'ended'
+    let timeLeft = TOTAL_TIME;
+    let stamina = 100;
+    let ammo = 5;
+    let score = 68; // Attendance %
+    let bonks = 0;
+    let memesFound = 0;
+    let gateClosed = false;
+    let speedBoostTimer = 0;
+    let muzzleFlashTimer = 0;
+
+    let playerVelY = 0;
+    let onGround = true;
+    let playerYaw = Math.PI; // Facing -Z (toward gate)
+    let camYaw = Math.PI;
+    let camPitch = 0.28; // Vertical look angle (radians)
+    let isPointerLocked = false;
+    let stepTimer = 0;
+    let activeMemeNear = null;
+
+    // Reusable vectors for standard camera-relative movement
+    const camForward = new THREE.Vector3();
+    const camRight = new THREE.Vector3();
+    const moveDir = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+
+    const keys = {};
+    window.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (e.code === 'Space' && onGround) {
+        playerVelY = 8.2;
+        onGround = false;
+      }
+      if (e.code === 'KeyF') fireAction();
+      if (e.code === 'KeyE') tryInteract();
+      if (e.code === 'KeyC') cycleCameraMode();
+    });
+    window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+    // Pointer Lock Mouse-Look + Click-and-Drag Fallback + Touch Look
+    let dragging = false, lastMX = 0, lastMY = 0, downX = 0, downY = 0;
+    const MOUSE_SENS = 0.0026;
+    const DRAG_SENS = 0.0055;
+    const PITCH_MIN = -0.35; // Look slightly up
+    const PITCH_MAX = 1.05;  // Look down
+
+    function updateLockHint() {
+      const hint = document.getElementById('lock-hint');
+      if (!hint) return;
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      hint.classList.toggle('hidden', !inPlay || isPointerLocked);
+    }
+
+    document.addEventListener('pointerlockchange', () => {
+      isPointerLocked = (document.pointerLockElement === canvas);
+      updateLockHint();
+    });
+
+    canvas.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      if (!inPlay) return;
+
+      if (isPointerLocked) {
+        if (selectedMode === 'bihari') fireAction();
+        return;
+      }
+
+      // Request pointer lock on click during gameplay
+      if (canvas.requestPointerLock) {
+        try { canvas.requestPointerLock(); } catch (_) {}
+      }
+      dragging = true;
+      lastMX = downX = e.clientX;
+      lastMY = downY = e.clientY;
+    });
+
+    window.addEventListener('mouseup', e => {
+      if (dragging && Math.hypot(e.clientX - downX, e.clientY - downY) < 6 && selectedMode === 'bihari' && (gameState === 'playing' || gameState === 'roam')) {
+        fireAction();
+      }
+      dragging = false;
+    });
+
+    window.addEventListener('mousemove', e => {
+      const inPlay = (gameState === 'playing' || gameState === 'roam');
+      if (!inPlay) return;
+      if (isPointerLocked) {
+        camYaw -= e.movementX * MOUSE_SENS;
+        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + e.movementY * MOUSE_SENS));
+      } else if (dragging) {
+        camYaw -= (e.clientX - lastMX) * DRAG_SENS;
+        camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (e.clientY - lastMY) * DRAG_SENS));
+        lastMX = e.clientX;
+        lastMY = e.clientY;
+      }
+    });
+
+    // Touch drag to look around on mobile
+    let touchLookId = null, lastTX = 0, lastTY = 0;
+    canvas.addEventListener('touchstart', e => {
+      if (gameState !== 'playing' && gameState !== 'roam') return;
+      if (e.touches.length === 1 && touchLookId === null) {
+        const t = e.touches[0];
+        touchLookId = t.identifier;
+        lastTX = t.clientX;
+        lastTY = t.clientY;
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchmove', e => {
+      if (touchLookId === null) return;
+      for (let i = 0; i < e.touches.length; i++) {
+        const t = e.touches[i];
+        if (t.identifier === touchLookId) {
+          camYaw -= (t.clientX - lastTX) * DRAG_SENS;
+          camPitch = Math.max(PITCH_MIN, Math.min(PITCH_MAX, camPitch + (t.clientY - lastTY) * DRAG_SENS));
+          lastTX = t.clientX;
+          lastTY = t.clientY;
+          break;
+        }
+      }
+    }, { passive: true });
+    canvas.addEventListener('touchend', e => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === touchLookId) touchLookId = null;
+      }
+    }, { passive: true });
+
+    // Touch controls
+    document.querySelectorAll('.touch-btn[data-key]').forEach(btn => {
+      const k = btn.dataset.key;
+      const down = e => { e.preventDefault(); keys[k] = true; if (k === 'Space' && onGround) { playerVelY = 8.2; onGround = false; } };
+      const up = e => { e.preventDefault(); keys[k] = false; };
+      btn.addEventListener('touchstart', down); btn.addEventListener('mousedown', down);
+      btn.addEventListener('touchend', up); btn.addEventListener('mouseup', up);
+      btn.addEventListener('mouseleave', up);
+    });
+    document.getElementById('touch-e').addEventListener('click', () => tryInteract());
+    document.getElementById('touch-f').addEventListener('click', () => fireAction());
+    document.getElementById('touch-c').addEventListener('click', () => cycleCameraMode());
+    document.getElementById('cam-btn').addEventListener('click', () => cycleCameraMode());
+
+    function cycleCameraMode() {
+      camModeIdx = (camModeIdx + 1) % CAM_MODES.length;
+      const modeName = CAM_MODES[camModeIdx];
+      document.getElementById('cam-label').textContent = modeName;
+      showToast(`🎥 Camera: ${modeName}`, 'bg-slate-900/90 text-sky-300');
+      updateCrosshair();
+    }
+
+    function updateCrosshair() {
+      const show = (gameState === 'playing' || gameState === 'roam') && (selectedMode === 'bihari' || selectedMode === 'arena' || CAM_MODES[camModeIdx] === 'FPS');
+      document.getElementById('crosshair').classList.toggle('hidden', !show);
+    }
+
+    function updateArenaHUD() {
+      const wrap = document.getElementById('arena-hud');
+      if (!wrap) return;
+      wrap.classList.toggle('hidden', selectedMode !== 'arena');
+      document.getElementById('my-hp-fill').style.width = `${Math.max(0, myHp)}%`;
+      document.getElementById('enemy-hp-fill').style.width = `${Math.max(0, enemyHp)}%`;
+      document.getElementById('arena-score').textContent = `${myArenaKills} - ${friendArenaKills}`;
+    }
+
+    function applyArenaDamageToMe(dmg) {
+      myHp = Math.max(0, myHp - dmg);
+      AudioSys.bonk();
+      showToast(`💥 Hit! -${dmg} HP`, 'bg-rose-700 text-white');
+      if (myHp <= 0) {
+        friendArenaKills++;
+        myHp = 100;
+        player.position.set((Math.random() - 0.5) * 14, 0, 2 + (Math.random() - 0.5) * 10);
+        if (mpConnected && mpConn && mpConn.open) mpConn.send({ type: 'ko' });
+        showToast('😵 You got KO\'d! Respawned!', 'bg-rose-800 text-white');
+      }
+      updateArenaHUD();
+    }
+
+    // Mode Selection pills on Start Screen
+    document.querySelectorAll('#mode-selector .mode-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        selectedMode = btn.dataset.mode;
+        document.querySelectorAll('#mode-selector .mode-pill').forEach(b => {
+          b.classList.remove('active-easy', 'active-medium', 'active-hard', 'active-bihari', 'active-arena');
+        });
+        btn.classList.add(`active-${selectedMode}`);
+        document.getElementById('mode-desc').textContent = MODE_CONFIGS[selectedMode].desc;
+      });
+    });
+
+    function showToast(msg, color = 'bg-slate-900/90 text-amber-300') {
+      const c = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = `toast-anim px-4 py-2 rounded-full font-bold text-xs shadow-xl border border-white/20 ${color}`;
+      el.textContent = msg;
+      c.appendChild(el);
+      setTimeout(() => el.remove(), 2500);
+    }
+
+    function fireAction() {
+      if (selectedMode === 'bihari' || selectedMode === 'arena') shootBlaster();
+      else throwSamosa();
+    }
+
+    function shootBlaster() {
+      if (ammo <= 0) {
+        ammo = 12;
+        showToast('🔄 Reloaded Blaster! (+12)', 'bg-amber-600 text-white');
+        updateHUD();
+        return;
+      }
+      ammo--;
+      AudioSys.gunshot();
+      player.userData.muzzleFlash.visible = true;
+      muzzleFlashTimer = 0.08;
+
+      const proj = new THREE.Mesh(
+        new THREE.BoxGeometry(0.12, 0.12, 0.75),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      const aimDir = new THREE.Vector3();
+      camera.getWorldDirection(aimDir);
+      const spawnPos = CAM_MODES[camModeIdx] === 'FPS'
+        ? camera.position.clone().addScaledVector(aimDir, 0.9)
+        : new THREE.Vector3(player.position.x + Math.sin(playerYaw) * 0.9, 1.5, player.position.z + Math.cos(playerYaw) * 0.9);
+      proj.position.copy(spawnPos);
+      proj.lookAt(spawnPos.clone().add(aimDir));
+      scene.add(proj);
+      const vel = aimDir.normalize().multiplyScalar(48);
+      projectiles.push({ mesh: proj, vel, life: 1.4, isBullet: true });
+      if (mpConnected && mpConn && mpConn.open) {
+        mpConn.send({ type: 'fire', pos: { x: spawnPos.x, y: spawnPos.y, z: spawnPos.z }, vel: { x: vel.x, y: vel.y, z: vel.z }, isBullet: true });
+      }
+      updateHUD();
+    }
+
+    function throwSamosa() {
+      if (ammo <= 0) {
+        showToast('No Samosas left! Grab one on campus 🥟', 'bg-rose-900/90 text-white');
+        return;
+      }
+      ammo--;
+      AudioSys.bonk();
+      const proj = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 0.45, 3),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+      );
+      proj.position.set(player.position.x, 1.5, player.position.z);
+      const dir = new THREE.Vector3(Math.sin(playerYaw), 0.14, Math.cos(playerYaw)).normalize();
+      scene.add(proj);
+      const vel = dir.multiplyScalar(22);
+      projectiles.push({ mesh: proj, vel, life: 2.2, isBullet: false });
+      if (mpConnected && mpConn && mpConn.open) {
+        mpConn.send({ type: 'fire', pos: { x: proj.position.x, y: proj.position.y, z: proj.position.z }, vel: { x: vel.x, y: vel.y, z: vel.z }, isBullet: false });
+      }
+      updateHUD();
+    }
+
+    function throwSamosa() {
+      if (ammo <= 0) {
+        showToast('No Samosas left! Grab one on campus 🥟', 'bg-rose-900/90 text-white');
+        return;
+      }
+      ammo--;
+      AudioSys.bonk();
+      const proj = new THREE.Mesh(
+        new THREE.ConeGeometry(0.28, 0.45, 3),
+        new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+      );
+      proj.position.set(player.position.x, 1.5, player.position.z);
+      const dir = new THREE.Vector3(Math.sin(playerYaw), 0.14, Math.cos(playerYaw)).normalize();
+      scene.add(proj);
+      projectiles.push({ mesh: proj, vel: dir.multiplyScalar(22), life: 2.2, isBullet: false });
+      updateHUD();
+    }
+
+    function tryInteract() {
+      if (!activeMemeNear) return;
+      const m = activeMemeNear;
+      if (!m.found) {
+        m.found = true;
+        memesFound++;
+        score = Math.min(100, score + 5);
+        m.ring.material.color.setHex(0x10b981);
+      }
+      AudioSys.meme();
+      document.getElementById('meme-top').textContent = m.data.top;
+      document.getElementById('meme-bottom').textContent = m.data.bottom;
+      document.getElementById('meme-emoji').textContent = m.data.emoji;
+      document.getElementById('meme-caption').textContent = m.data.caption;
+      document.getElementById('meme-art').style.background = `linear-gradient(135deg, ${m.data.bg1}, ${m.data.bg2})`;
+      document.getElementById('meme-modal').classList.remove('hidden');
+      updateHUD();
+    }
+
+    function updateHUD() {
+      const isArena = selectedMode === 'arena';
+      const isBihari = selectedMode === 'bihari';
+      document.getElementById('timer-display').textContent = gameState === 'roam' ? 'FREE' : (isArena ? 'PVP' : (isBihari ? 'BOSS' : `${Math.max(0, timeLeft).toFixed(1)}s`));
+      document.getElementById('mode-label').textContent = gameState === 'roam' ? 'Campus Mode' : (isArena ? 'Battle Arena' : (isBihari ? 'Bihari Mode' : 'Gate Closing In'));
+      document.getElementById('mode-icon').textContent = isArena ? '⚔️' : (isBihari ? '😎' : '🚪');
+      document.getElementById('ammo-icon').textContent = (isBihari || isArena) ? '🔫' : '🥟';
+      document.getElementById('ammo-label').textContent = (isBihari || isArena) ? 'Ammo [F]' : 'Samosas [F]';
+      document.getElementById('touch-f').textContent = (isBihari || isArena) ? 'F • SHOOT' : 'F • BONK';
+      document.getElementById('boss-badge').classList.toggle('hidden', !isBihari);
+      document.getElementById('score-display').textContent = `${score}%`;
+      document.getElementById('ammo-display').textContent = ammo;
+      document.getElementById('meme-display').textContent = `${memesFound}/${MEME_DATA.length}`;
+      document.getElementById('stamina-fill').style.width = `${stamina}%`;
+
+      const tc = document.getElementById('timer-card');
+      if (gameState === 'playing' && !isBihari && !isArena && timeLeft < 12) tc.classList.add('urgent-timer');
+      else tc.classList.remove('urgent-timer');
+    }
+
+    function startGame(roam = false) {
+      AudioSys.init();
+      const cfg = MODE_CONFIGS[selectedMode];
+      const isArena = selectedMode === 'arena';
+      const isBihari = selectedMode === 'bihari';
+      TOTAL_TIME = cfg.time;
+      gameState = roam ? 'roam' : 'playing';
+      timeLeft = TOTAL_TIME;
+      stamina = 100;
+      ammo = (isBihari || isArena) ? 24 : 5;
+      score = 68; bonks = 0; gateClosed = false; speedBoostTimer = 0;
+      myHp = 100; enemyHp = 100;
+      if (isArena) {
+        player.position.set(mpIsHost ? -7 : 7, 0, 2);
+      } else {
+        player.position.set(0, 0, 32);
+      }
+      playerYaw = Math.PI; camYaw = Math.PI; camPitch = 0.28;
+      playerVelY = 0; onGround = true;
+
+      // Equip visible 3D gun & aura in Bihari / Arena Mode
+      player.userData.gunArm.visible = isBihari || isArena;
+      player.userData.aura.visible = isBihari || isArena;
+      arenaRing.visible = isArena;
+      updateArenaHUD();
+
+      // Reset gates & guards
+      setGateAngle(0);
+      guards.forEach((g, idx) => {
+        g.mesh.visible = idx < cfg.activeGuards;
+        const startPt = g.patrolPts[0];
+        g.mesh.position.set(startPt[0], 0, startPt[1]);
+        g.ptIdx = 0;
+        g.stunTimer = 0;
+        g.saluteTimer = 0;
+        g.rightArm.rotation.x = 0;
+        g.rightArm.rotation.z = 0;
+        g.whistleCooldown = 0;
+        g.speechTimer = 0;
+        g.chasing = false;
+        g.starsGroup.visible = false;
+        g.bubble.classList.add('hidden');
+      });
+
+      // Reset pickups
+      pickups.forEach(p => { p.active = true; p.mesh.visible = true; });
+
+      // Update UI visibility
+      document.getElementById('start-screen').classList.add('hidden');
+      document.getElementById('end-screen').classList.add('hidden');
+      document.getElementById('meme-modal').classList.add('hidden');
+      document.getElementById('hud').classList.remove('hidden');
+      document.getElementById('stamina-wrap').classList.remove('hidden');
+      if ('ontouchstart' in window || window.innerWidth < 768) {
+        document.getElementById('touch-controls').classList.remove('hidden');
+      }
+      updateCrosshair();
+      updateLockHint();
+      updateHUD();
+      if (mpConnected && mpIsHost && mpConn && mpConn.open) {
+        mpConn.send({ type: 'start', mode: selectedMode, roam });
+      }
+      if (roam) showToast('Free Roam: Explore TIT Bhopal! 🏛️');
+      else if (selectedMode === 'bihari') showToast('😎 BIHARI MODE: Press F / Click to shoot & get full salute!', 'bg-amber-600 text-white');
+      else showToast(`${cfg.name} Mode: RUN! Gate is closing! 🚪💨`);
+    }
+
+    function endGame(won, reason) {
+      gameState = 'ended';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        try { document.exitPointerLock(); } catch (_) {}
+      }
+      updateLockHint();
+      guards.forEach(g => g.bubble.classList.add('hidden'));
+      document.getElementById('end-screen').classList.remove('hidden');
+      document.getElementById('end-emoji').textContent = won ? '🎉' : '🚨';
+      document.getElementById('end-title').textContent = won ? 'Attendance Safe!' : 'Detained at Gate!';
+      document.getElementById('end-subtitle').textContent = reason;
+      document.getElementById('stat-time').textContent = `${Math.max(0, timeLeft).toFixed(1)}s`;
+      document.getElementById('stat-status').textContent = won ? 'Safe! ✅' : 'Detained! ❌';
+      document.getElementById('stat-bonks').textContent = bonks;
+      document.getElementById('stat-memes').textContent = `${memesFound}/${MEME_DATA.length}`;
+      if (won) AudioSys.win(); else AudioSys.fail();
+    }
+
+    function setGateAngle(closedFrac) {
+      // 0 = fully open (swung inward 90deg), 1 = fully closed (0deg)
+      const openAngle = Math.PI * 0.48;
+      const a = openAngle * (1 - closedFrac);
+      gatePivots.leftL.rotation.y = a;
+      gatePivots.leftR.rotation.y = -a;
+      gatePivots.rightL.rotation.y = a;
+      gatePivots.rightR.rotation.y = -a;
+    }
+
+    function resolveCollisions(pos, radius = 0.55) {
+      // Keep inside outer world bounds
+      pos.x = Math.max(-44, Math.min(44, pos.x));
+      pos.z = Math.max(-31, Math.min(39, pos.z));
+
+      colliders.forEach(c => {
+        const dx = pos.x - c.x;
+        const dz = pos.z - c.z;
+        const ox = c.hw + radius - Math.abs(dx);
+        const oz = c.hd + radius - Math.abs(dz);
+        if (ox > 0 && oz > 0) {
+          if (ox < oz) pos.x += dx > 0 ? ox : -ox;
+          else pos.z += dz > 0 ? oz : -oz;
+        }
+      });
+
+      // Physical barrier when iron gates are nearly closed (>82%)
+      if (gateClosed && pos.z > 15.1 && pos.z < 16.9) {
+        if (Math.abs(pos.x + 8.8) < 5.6 || Math.abs(pos.x - 8.8) < 5.6) {
+          pos.z = pos.z > 16 ? 16.95 : 15.05;
+        }
+      }
+    }
+
+    // Button listeners
+    document.getElementById('play-btn').addEventListener('click', () => startGame(false));
+    document.getElementById('roam-btn').addEventListener('click', () => startGame(true));
+    document.getElementById('replay-btn').addEventListener('click', () => startGame(false));
+    document.getElementById('end-roam-btn').addEventListener('click', () => startGame(true));
+    document.getElementById('restart-hud-btn').addEventListener('click', () => startGame(gameState === 'roam'));
+    document.getElementById('close-meme-btn').addEventListener('click', () => document.getElementById('meme-modal').classList.add('hidden'));
+    document.getElementById('mute-btn').addEventListener('click', () => {
+      AudioSys.muted = !AudioSys.muted;
+      document.getElementById('mute-btn').textContent = AudioSys.muted ? '🔇' : '🔊';
+    });
+
+    // Resize handler
+    function onResize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', onResize);
+    onResize();
+
+    // =========================================================================
+    // MAIN GAME LOOP
+    // =========================================================================
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
+
+      // Animate goal ring & pickups
+      if (window.goalRing) {
+        const s = 1 + Math.sin(elapsed * 4) * 0.08;
+        window.goalRing.scale.set(s, s, 1);
+      }
+      pickups.forEach(p => {
+        if (!p.active) return;
+        p.mesh.rotation.y += dt * 2.2;
+        p.mesh.position.y = Math.sin(elapsed * 3 + p.mesh.position.x) * 0.14;
+      });
+      memeObjects.forEach(m => {
+        m.ring.rotation.z += dt * 1.2;
+      });
+
+      // Live animated camera pan on Start Screen
+      if (gameState === 'menu' || gameState === 'ended') {
+        const panX = Math.sin(elapsed * 0.28) * 14;
+        camera.position.set(panX, 8.5 + Math.sin(elapsed * 0.5) * 1.2, 39);
+        camera.lookAt(0, 5.5, 12);
+        renderer.render(scene, camera);
+        return;
+      }
+
+      // Gate Timer & Closing Animation
+      const cfg = MODE_CONFIGS[selectedMode];
+      if (gameState === 'playing' && selectedMode !== 'bihari' && selectedMode !== 'arena') {
+        timeLeft -= dt;
+        const closedFrac = Math.min(1, Math.max(0, 1 - (timeLeft / cfg.gateCloseSpan)));
+        setGateAngle(closedFrac);
+        if (closedFrac > 0.85 && !gateClosed) {
+          gateClosed = true;
+          AudioSys.gateCreak();
+          showToast('🚪 GATE LOCKED!', 'bg-rose-700 text-white');
+        }
+        if (timeLeft <= 0) {
+          timeLeft = 0;
+          endGame(false, 'The TIT iron gates closed before you could reach the main building!');
+          return;
+        }
+      }
+
+      // Player Movement (Standard Camera-Relative WASD from camera forward & right vectors)
+      let fwd = 0, side = 0;
+      if (keys['KeyW'] || keys['ArrowUp']) fwd += 1;
+      if (keys['KeyS'] || keys['ArrowDown']) fwd -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) side += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) side -= 1;
+
+      const moving = fwd !== 0 || side !== 0;
+      const wantSprint = (keys['ShiftLeft'] || keys['ShiftRight']) && moving && stamina > 5;
+      if (wantSprint) stamina = Math.max(0, stamina - dt * 28);
+      else stamina = Math.min(100, stamina + dt * 18);
+
+      if (speedBoostTimer > 0) speedBoostTimer -= dt;
+      const baseSpeed = speedBoostTimer > 0 ? 12.2 : 8.4;
+      const speed = wantSprint ? baseSpeed * 1.48 : baseSpeed;
+
+      // Project camera forward onto XZ plane and cross with world up for right strafe
+      camera.getWorldDirection(camForward);
+      camForward.y = 0;
+      if (camForward.lengthSq() > 0.0001) camForward.normalize();
+      else camForward.set(Math.sin(camYaw), 0, Math.cos(camYaw));
+      camRight.crossVectors(camForward, worldUp).normalize();
+
+      if (moving) {
+        moveDir.set(0, 0, 0)
+          .addScaledVector(camForward, fwd)
+          .addScaledVector(camRight, side);
+        if (moveDir.lengthSq() > 0.0001) moveDir.normalize();
+
+        player.position.x += moveDir.x * speed * dt;
+        player.position.z += moveDir.z * speed * dt;
+
+        // Smoothly rotate player mesh toward movement direction (or camera yaw in FPS)
+        const targetYaw = CAM_MODES[camModeIdx] === 'FPS'
+          ? Math.atan2(camForward.x, camForward.z)
+          : Math.atan2(moveDir.x, moveDir.z);
+        let diff = targetYaw - playerYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        playerYaw += diff * Math.min(1, dt * 12);
+        player.rotation.y = playerYaw;
+
+        // Walk/run leg swing
+        const swing = Math.sin(elapsed * (wantSprint ? 18 : 11)) * 0.55;
+        player.userData.leftLeg.rotation.x = swing;
+        player.userData.rightLeg.rotation.x = -swing;
+        stepTimer -= dt;
+        if (stepTimer <= 0 && onGround) {
+          AudioSys.step();
+          stepTimer = wantSprint ? 0.24 : 0.36;
+        }
+      } else {
+        if (CAM_MODES[camModeIdx] === 'FPS') {
+          playerYaw = Math.atan2(camForward.x, camForward.z);
+          player.rotation.y = playerYaw;
+        }
+        player.userData.leftLeg.rotation.x = 0;
+        player.userData.rightLeg.rotation.x = 0;
+      }
+
+      // Jump gravity
+      player.position.y += playerVelY * dt;
+      if (player.position.y > 0) {
+        playerVelY -= 20 * dt;
+      } else {
+        player.position.y = 0; playerVelY = 0; onGround = true;
+      }
+
+      resolveCollisions(player.position);
+
+      // Sync multiplayer state (send ~20 times/sec & smoothly interpolate friend avatar)
+      if (mpConnected && mpConn && mpConn.open) {
+        mpSendTimer -= dt;
+        if (mpSendTimer <= 0) {
+          mpSendTimer = 0.05;
+          mpConn.send({
+            type: 'state',
+            x: player.position.x,
+            y: player.position.y,
+            z: player.position.z,
+            yaw: playerYaw,
+            moving
+          });
+        }
+        remotePlayer.visible = true;
+        remotePlayer.position.x += (remoteTarget.x - remotePlayer.position.x) * Math.min(1, dt * 14);
+        remotePlayer.position.y += (remoteTarget.y - remotePlayer.position.y) * Math.min(1, dt * 14);
+        remotePlayer.position.z += (remoteTarget.z - remotePlayer.position.z) * Math.min(1, dt * 14);
+        remotePlayer.rotation.y = remoteTarget.yaw;
+        const rSwing = remoteTarget.moving ? Math.sin(elapsed * 12) * 0.5 : 0;
+        remotePlayer.userData.leftLeg.rotation.x = rSwing;
+        remotePlayer.userData.rightLeg.rotation.x = -rSwing;
+
+        const rv = remotePlayer.position.clone().add(new THREE.Vector3(0, 2.8, 0)).project(camera);
+        if (rv.z < 1) {
+          remoteLabel.style.left = `${(rv.x * 0.5 + 0.5) * window.innerWidth}px`;
+          remoteLabel.style.top = `${(-rv.y * 0.5 + 0.5) * window.innerHeight}px`;
+          remoteLabel.classList.remove('hidden');
+        } else {
+          remoteLabel.classList.add('hidden');
+        }
+      }
+
+      // Standard Mouse-Look Orbit / FPS Camera
+      const cMode = CAM_MODES[camModeIdx];
+      const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
+      const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
+
+      if (cMode === 'Follow') {
+        const camDist = wantSprint ? 11.8 : 10.2;
+        const targetPos = new THREE.Vector3(
+          player.position.x - sinY * cosP * camDist,
+          Math.max(0.8, player.position.y + 2.2 + sinP * camDist),
+          player.position.z - cosY * cosP * camDist
+        );
+        camera.position.lerp(targetPos, Math.min(1, dt * 14));
+        camera.lookAt(player.position.x, player.position.y + 2.0, player.position.z);
+        player.visible = true;
+      } else if (cMode === 'Cinematic') {
+        const camDist = 8.4;
+        const targetPos = new THREE.Vector3(
+          player.position.x - sinY * cosP * camDist,
+          Math.max(1.0, player.position.y + 1.8 + sinP * camDist),
+          player.position.z - cosY * cosP * camDist
+        );
+        camera.position.lerp(targetPos, Math.min(1, dt * 8));
+        camera.lookAt(player.position.x, player.position.y + 1.9, player.position.z);
+        player.visible = true;
+      } else if (cMode === 'Map View') {
+        const desiredCam = new THREE.Vector3(player.position.x, 34, player.position.z + 24);
+        camera.position.lerp(desiredCam, Math.min(1, dt * 6));
+        camera.lookAt(player.position.x, 0, player.position.z - 4);
+        player.visible = true;
+      } else if (cMode === 'FPS') {
+        camera.position.set(player.position.x, player.position.y + 2.15, player.position.z);
+        camera.lookAt(
+          player.position.x + sinY * cosP * 14,
+          player.position.y + 2.15 - sinP * 14,
+          player.position.z + cosY * cosP * 14
+        );
+        player.visible = false;
+      }
+
+      // Update Samosa / Bullet Projectiles
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const pr = projectiles[i];
+        if (!pr.isBullet) pr.vel.y -= 9.5 * dt;
+        pr.mesh.position.addScaledVector(pr.vel, dt);
+        if (!pr.isBullet) pr.mesh.rotation.x += dt * 10;
+        pr.life -= dt;
+        let hit = false;
+        guards.forEach(g => {
+          if (!g.mesh.visible) return;
+          const hitDist = pr.isBullet ? 2.1 : 1.8;
+          if (g.mesh.position.distanceTo(pr.mesh.position) < hitDist && g.stunTimer <= 0) {
+            if (pr.isBullet) {
+              g.stunTimer = 2.0;
+              g.saluteTimer = 6.5;
+              g.starsGroup.visible = true;
+              g.chasing = false;
+              bonks++;
+              score = Math.min(100, score + 4);
+              AudioSys.salute();
+              g.bubble.textContent = RESPECT_LINES[Math.floor(Math.random() * RESPECT_LINES.length)];
+              g.speechTimer = 3.5;
+              showToast('🫡 Respect! Guard saluting you Boss!', 'bg-amber-500 text-slate-900');
+            } else {
+              g.stunTimer = 4.2;
+              g.starsGroup.visible = true;
+              g.chasing = false;
+              bonks++;
+              score = Math.min(100, score + 3);
+              AudioSys.bonk();
+              showToast('💥 BONK! Guard dizzy for 4s!', 'bg-yellow-400 text-slate-900');
+            }
+            hit = true;
+          }
+        });
+        if (!hit && selectedMode === 'arena' && remotePlayer.visible) {
+          if (remotePlayer.position.distanceTo(pr.mesh.position) < 1.65) {
+            hit = true;
+            enemyHp = Math.max(0, enemyHp - 20);
+            updateArenaHUD();
+            if (mpConnected && mpConn && mpConn.open) {
+              mpConn.send({ type: 'hit', dmg: 20 });
+            }
+            showToast('🎯 Direct Hit! -20 HP', 'bg-fuchsia-600 text-white');
+          }
+        }
+        if (hit || pr.life <= 0 || pr.mesh.position.y < 0) {
+          scene.remove(pr.mesh);
+          projectiles.splice(i, 1);
+        }
+      }
+
+      // Update Security Guards AI
+      guards.forEach(g => {
+        if (!g.mesh.visible) return;
+        const dist = g.mesh.position.distanceTo(player.position);
+
+        // Bihari Mode: guards automatically respect & salute when player is near!
+        if (selectedMode === 'bihari' && dist < 11.0 && g.stunTimer <= 0) {
+          if (g.saluteTimer <= 0) {
+            AudioSys.salute();
+            g.bubble.textContent = RESPECT_LINES[Math.floor(Math.random() * RESPECT_LINES.length)];
+            g.speechTimer = 3.2;
+          }
+          g.saluteTimer = 2.5;
+        }
+
+        if (g.stunTimer > 0) {
+          g.stunTimer -= dt;
+          g.starsGroup.rotation.y += dt * 6;
+          if (g.stunTimer <= 0) g.starsGroup.visible = false;
+          if (g.saluteTimer <= 0) g.bubble.classList.add('hidden');
+          return;
+        }
+
+        if (g.saluteTimer > 0) {
+          g.saluteTimer -= dt;
+          // Face the player & hold right arm in a crisp salute!
+          const dx = player.position.x - g.mesh.position.x;
+          const dz = player.position.z - g.mesh.position.z;
+          g.mesh.rotation.y = Math.atan2(dx, dz);
+          g.rightArm.rotation.x = -Math.PI * 0.68;
+          g.rightArm.rotation.z = -0.35;
+          g.leftLeg.rotation.x = 0; g.rightLeg.rotation.x = 0;
+        } else {
+          g.rightArm.rotation.x = 0; g.rightArm.rotation.z = 0;
+          const canChase = gameState === 'playing' && selectedMode !== 'bihari' && dist < 11.5;
+          if (canChase) {
+            g.chasing = true;
+            const dx = player.position.x - g.mesh.position.x;
+            const dz = player.position.z - g.mesh.position.z;
+            const ang = Math.atan2(dx, dz);
+            g.mesh.rotation.y = ang;
+            g.mesh.position.x += Math.sin(ang) * cfg.guardSpeed * dt;
+            g.mesh.position.z += Math.cos(ang) * cfg.guardSpeed * dt;
+            if (g.whistleCooldown <= 0) {
+              AudioSys.whistle();
+              g.bubble.textContent = GUARD_LINES[Math.floor(Math.random() * GUARD_LINES.length)];
+              g.speechTimer = 2.6;
+              g.whistleCooldown = 5.0;
+            }
+            if (dist < 1.35 && player.position.y < 1.0) {
+              endGame(false, 'Caught by the TIT Security Guard! Throw a samosa [F] next time!');
+            }
+          } else {
+            g.chasing = false;
+            const target = g.patrolPts[g.ptIdx];
+            const dx = target[0] - g.mesh.position.x;
+            const dz = target[1] - g.mesh.position.z;
+            const d = Math.hypot(dx, dz);
+            if (d < 0.6) g.ptIdx = (g.ptIdx + 1) % g.patrolPts.length;
+            else {
+              const ang = Math.atan2(dx, dz);
+              g.mesh.rotation.y = ang;
+              g.mesh.position.x += Math.sin(ang) * 2.6 * dt;
+              g.mesh.position.z += Math.cos(ang) * 2.6 * dt;
+            }
+          }
+          if (g.whistleCooldown > 0) g.whistleCooldown -= dt;
+          const swing = Math.sin(elapsed * (g.chasing ? 12 : 6)) * 0.4;
+          g.leftLeg.rotation.x = swing; g.rightLeg.rotation.x = -swing;
+        }
+
+        // Project speech bubble onto 2D screen
+        if (g.speechTimer > 0) {
+          g.speechTimer -= dt;
+          const v = g.mesh.position.clone().add(new THREE.Vector3(0, 3.2, 0)).project(camera);
+          if (v.z < 1) {
+            g.bubble.style.left = `${(v.x * 0.5 + 0.5) * window.innerWidth}px`;
+            g.bubble.style.top = `${(-v.y * 0.5 + 0.5) * window.innerHeight}px`;
+            g.bubble.classList.remove('hidden');
+          } else {
+            g.bubble.classList.add('hidden');
+          }
+        } else {
+          g.bubble.classList.add('hidden');
+        }
+      });
+
+      // Check Victory at Academic Building Portico
+      if (gameState === 'playing' && window.goalPos && player.position.distanceTo(window.goalPos) < 3.6) {
+        score = Math.min(100, score + 15);
+        endGame(true, `You sprinted into the TIT Main Dome Portico with ${timeLeft.toFixed(1)}s left!`);
+      }
+
+      updateHUD();
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      animate();
+    };
+  </script>
+</body>
+</html>
