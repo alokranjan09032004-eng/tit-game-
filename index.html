@@ -294,6 +294,8 @@
           </button>
         </div>
         <button id="chor-btn" type="button" class="btn-pop w-full mt-2 py-2.5 rounded-xl bg-amber-600 text-white font-black text-xs">🚓 Start Chor-Police (host, after friend connects)</button>
+        <button id="hide-btn" type="button" class="btn-pop w-full mt-2 py-2.5 rounded-xl bg-emerald-700 text-white font-black text-xs">🙈 Start Hide &amp; Seek (host, after friend connects)</button>
+        <button id="race-btn" type="button" class="btn-pop w-full mt-2 py-2.5 rounded-xl bg-slate-900 text-white font-black text-xs">🏍️ Start Bike Race</button>
         <div id="mp-status" class="hidden mt-2 text-[11px] font-bold text-emerald-900 bg-emerald-100 border border-emerald-300 rounded-lg px-3 py-1.5 flex items-center justify-center gap-2">
           <span id="mp-status-text">Connecting...</span>
           <button id="copy-room-btn" type="button" class="hidden px-2 py-0.5 rounded bg-emerald-700 text-white text-[10px] uppercase font-black">Copy</button>
@@ -537,6 +539,8 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.1;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x87c6f5);
@@ -835,38 +839,59 @@
 
     function buildAcademicBuilding() {
       const bz = -36; // Far end of courtyard
-      // Main long cream neoclassical facade
-      const body = new THREE.Mesh(new THREE.BoxGeometry(58, 15.5, 13), creamMat);
-      body.position.set(0, 7.75, bz); body.castShadow = true; body.receiveShadow = true;
-      scene.add(body);
-
-      // Roof cornice band
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(59.2, 0.9, 14.0), trimMat);
-      roof.position.set(0, 15.8, bz); scene.add(roof);
-
-      // 3 Triangular Pediments across the grand facade
-      [-20, 0, 20].forEach(x => {
-        const ped = createPediment(13.5, 3.6, 1.6, creamMat);
-        ped.position.set(x, 16.2, bz + 6.4); scene.add(ped);
-        // Facade wings popping slightly forward
-        const wing = new THREE.Mesh(new THREE.BoxGeometry(13.4, 15.5, 1.2), creamMat);
-        wing.position.set(x, 7.75, bz + 6.6); wing.castShadow = true; scene.add(wing);
+      // Hollow building (84 wide, 24 deep) with a front door you can walk through
+      function part(x, y, z, w, h, d, mat, solid = false) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+        m.position.set(x, y, z); m.receiveShadow = true; scene.add(m);
+        if (solid) colliders.push({ x, z, hw: w / 2, hd: d / 2 });
+        return m;
+      }
+      const paint = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+      const front = bz + 6.5, back = bz - 17, mid = (front + back) / 2;
+      [-22.75, 22.75].forEach(x => part(x, 7.75, front, 38.5, 15.5, 0.8, creamMat, true));
+      part(0, 10.5, front, 7, 10, 0.8, creamMat);                       // above the door
+      part(0, 7.75, back, 84, 15.5, 0.8, creamMat, true);
+      [-42, 42].forEach(x => part(x, 7.75, mid, 0.8, 15.5, 24.3, creamMat, true));
+      part(0, 15.8, mid, 85.2, 0.9, 25, trimMat);                       // roof
+      part(0, 0.05, mid, 83, 0.1, 23, paint(0xb8a58c));                 // floor
+      // Inner walls with doorways
+      [-14, 14].forEach(x => [bz - 13, bz + 2.5].forEach(z => part(x, 3.5, z, 0.6, 7, 8, creamDarkMat, true)));
+      const board = (text, x, y, z) => {
+        const t = makeSignTexture(text, '#14432a', '#ffffff', 512, 128, 'bold 44px sans-serif');
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 2), new THREE.MeshBasicMaterial({ map: t }));
+        m.position.set(x, y, z); scene.add(m);
+      };
+      board('CLASSROOM CS-101', -28, 3.6, back + 0.5);
+      board('LIBRARY', 28, 3.6, back + 0.5);
+      board('HOD OFFICE', 0, 4, back + 0.5);
+      // Classroom benches
+      [-35, -29, -23].forEach(x => [bz - 10, bz - 5, bz].forEach(z => {
+        part(x, 1.0, z, 3.6, 0.25, 1.2, paint(0x8b5a2b), true);
+        part(x, 0.5, z + 1.1, 3.6, 0.2, 0.6, paint(0x5b3a1e));
+      }));
+      // Library shelves with books
+      [21, 28, 35].forEach(x => {
+        part(x, 1.8, bz - 6, 1.2, 3.6, 9, paint(0x6b4423), true);
+        [0xb91c1c, 0x1d4ed8, 0x15803d].forEach((c, i) => part(x, 0.9 + i * 1.1, bz - 6, 1.35, 0.55, 8.4, paint(c)));
       });
+      part(0, 1, bz - 11, 6, 2, 2, paint(0x5b3a29), true);              // HOD desk
 
-      // Rows of dark rectangular windows across 3 floors
+      [-34, -20, 0, 20, 34].forEach(x => {
+        const ped = createPediment(12, 3.6, 1.6, creamMat);
+        ped.position.set(x, 16.2, bz + 6.4); scene.add(ped);
+      });
       for (let floor = 0; floor < 3; floor++) {
-        const wy = 3.2 + floor * 4.4;
-        for (let wx = -25; wx <= 25; wx += 4.2) {
-          const wMesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.3, 0.3), winMat);
-          wMesh.position.set(wx, wy, bz + 7.25);
-          scene.add(wMesh);
+        for (let i = -9; i <= 9; i++) {
+          const wx = i * 4.2;
+          if (floor === 0 && Math.abs(wx) < 5) continue;
+          part(wx, 3.2 + floor * 4.4, bz + 7, 2.5, 2.7, 0.15, trimMat);  // frame
+          part(wx, 3.2 + floor * 4.4, bz + 7.1, 2.1, 2.3, 0.15, winMat);
         }
       }
-
-      // Tall Classical Columns along the wings
-      [-26, -14, -7, 7, 14, 26].forEach(cx => {
-        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 14.2, 12), trimMat);
+      [-40, -26, -14, -7, 7, 14, 26, 40].forEach(cx => {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.52, 14.2, 20), trimMat);
         col.position.set(cx, 7.2, bz + 7.7); col.castShadow = true; scene.add(col);
+        colliders.push({ x: cx, z: bz + 7.7, hw: 0.5, hd: 0.5 });
       });
 
       // Projecting Central Entrance Portico (Goal Zone!)
@@ -911,7 +936,6 @@
       window.goalRing = goalRing;
       window.goalPos = new THREE.Vector3(0, 0, bz + 10.6);
 
-      colliders.push({ x: 0, z: bz, hw: 29.5, hd: 7.0 });
     }
 
     function buildTree(x, z, scale = 1) {
@@ -1224,6 +1248,8 @@
           showToast(`🎮 Host started ${MODE_CONFIGS[selectedMode].name} Mode!`, 'bg-sky-600 text-white');
         } else if (data.type === 'chor') {
           chorMessage(data);
+        } else if (data.type === 'fun') {
+          funMessage(data);
         } else if (data.type === 'fire') {
           spawnRemoteProjectile(data.pos, data.vel, data.isBullet);
         } else if (data.type === 'hit' && selectedMode === 'arena') {
@@ -1411,19 +1437,19 @@
     // =========================================================================
     const MODE_CONFIGS = {
       easy: {
-        name: 'Easy', time: 65, guardSpeed: 3.7, activeGuards: 2, gateCloseSpan: 45,
+        name: 'Easy', time: 65, guardSpeed: 3.7, activeGuards: 3, gateCloseSpan: 45,
         desc: 'Relaxed 65s timer, slower guards & fewer patrols.'
       },
       medium: {
-        name: 'Medium', time: 45, guardSpeed: 5.2, activeGuards: 3, gateCloseSpan: 28,
+        name: 'Medium', time: 45, guardSpeed: 5.2, activeGuards: 5, gateCloseSpan: 28,
         desc: 'Balanced 45s timer, normal guard patrol & speed.'
       },
       hard: {
-        name: 'Hard', time: 30, guardSpeed: 6.7, activeGuards: 3, gateCloseSpan: 20,
+        name: 'Hard', time: 30, guardSpeed: 6.7, activeGuards: 6, gateCloseSpan: 20,
         desc: 'Intense 30s timer, fast aggressive guards & rapid gate swing.'
       },
       bihari: {
-        name: 'Bihari Mode', time: 90, guardSpeed: 4.0, activeGuards: 3, gateCloseSpan: 999,
+        name: 'Bihari Mode', time: 90, guardSpeed: 4.0, activeGuards: 6, gateCloseSpan: 999,
         desc: 'Gun equipped! Shoot or walk near guards to get full salute & respect 😎'
       },
       arena: {
@@ -1431,9 +1457,47 @@
         desc: '⚔️ 1v1 PvP Arena! Fight your friend with blaster shots inside the TIT Courtyard.'
       }
     };
+    // ===== BACK CAMPUS (new area, z 40 to 118) =====
+    (function buildBackCampus() {
+      const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
+      function box(x, z, w, h, d, color, solid = true, y = h / 2) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+        m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; scene.add(m);
+        if (solid) colliders.push({ x, z, hw: w / 2, hd: d / 2 });
+      }
+      function ball(x, z, r, color, y) {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), mat(color));
+        m.position.set(x, y, z); m.castShadow = true; scene.add(m);
+      }
+      box(0, 79, 6, 0.06, 78, 0x9a9a9a, false);                 // road
+      // Hostel, library, workshop
+      [[-32, 58, 0xc9785a], [32, 74, 0x6f8fb8], [-30, 100, 0xb9a46a]].forEach(([x, z, c]) => {
+        box(x, z, 14, 7, 10, c);
+        box(x, z, 15, 0.6, 11, 0x5b3a29, false, 7.3);
+      });
+      // Canteen stalls and water tanks
+      [[14, 52], [22, 52], [14, 62]].forEach(([x, z]) => { box(x, z, 4, 2.4, 3, 0x2f855a); box(x, z, 5, 0.3, 4, 0xf6c453, false, 2.7); });
+      [[-12, 92], [28, 108]].forEach(([x, z]) => box(x, z, 4, 4, 4, 0x2b2b2b));
+      // Parked college buses
+      [[-18, 76], [16, 96]].forEach(([x, z]) => { box(x, z, 11, 3, 3.2, 0xf4b400); box(x, z, 11.1, 0.9, 3.3, 0x334155, false, 2.2); });
+      // Broken walls to hide behind
+      [[-10, 56, 7, 0.8], [10, 82, 0.8, 8], [-22, 114, 10, 0.8], [8, 110, 0.8, 7], [34, 92, 8, 0.8]].forEach(([x, z, w, d]) => box(x, z, w, 2.6, d, 0xa8553f));
+      // Bushes (walk inside them to hide)
+      [[-8, 68], [20, 68], [-38, 82], [-6, 104], [38, 58], [22, 86], [-24, 44], [30, 44]].forEach(([x, z]) => {
+        [[0, 0], [1.3, 0.4], [-1.1, 0.7], [0.2, -1.2]].forEach(([ox, oz]) => ball(x + ox, z + oz, 1.4, 0x2f6b2f, 1));
+      });
+      // Trees
+      [[-40, 46], [40, 48], [-16, 64], [26, 62], [-40, 68], [40, 82], [-8, 84], [-34, 90], [6, 98], [40, 100], [-14, 108], [18, 116]].forEach(([x, z]) => {
+        box(x, z, 1, 3.4, 1, 0x6b4423);
+        ball(x, z, 2.4, 0x3f8f3f, 4.6);
+      });
+      // Boundary wall
+      box(0, 120, 90, 3, 1, 0x8d6e63); box(-45.5, 79, 1, 3, 82, 0x8d6e63); box(45.5, 79, 1, 3, 82, 0x8d6e63);
+    })();
+
     // ===== CHOR-POLICE (2 players) =====
     MODE_CONFIGS.chor = { name: 'Chor-Police', time: 60, gateCloseSpan: 60, activeGuards: 0, guardSpeed: 0, desc: 'Chor escapes to the dome. Police catches.' };
-    let iAmPolice = false, hostIsPolice = false, chorStarting = false;
+    let iAmPolice = false, hostIsPolice = false, chorStarting = false, hideGame = false;
     let frozen = 0, whistleCd = 0, radarCd = 0, radarTime = 0;
 
     const CHOR_MEMES = {
@@ -1465,7 +1529,7 @@
     const chorSend = data => { if (mpConn && mpConn.open) mpConn.send({ type: 'chor', ...data }); };
 
     function useWhistle() {
-      if (!iAmPolice || gameState !== 'playing' || frozen > 0 || whistleCd > 0) return;
+      if (hideGame || !iAmPolice || gameState !== 'playing' || frozen > 0 || whistleCd > 0) return;
       whistleCd = 10;
       AudioSys.whistle();
       const near = player.position.distanceTo(remotePlayer.position) < 14;
@@ -1474,6 +1538,12 @@
     }
     function useRadar() {
       if (!iAmPolice || gameState !== 'playing' || radarCd > 0) return;
+      if (hideGame) {
+        if (frozen > 0) return;
+        radarCd = 20;
+        const d = player.position.distanceTo(remotePlayer.position);
+        return showToast(d < 12 ? '🔥 Very hot! Bahut paas hai' : d < 30 ? '🌤️ Warm, getting closer' : '🧊 Cold! Bahut door hai', 'bg-slate-900 text-white');
+      }
       radarCd = 12; radarTime = 3;
     }
     window.addEventListener('keydown', e => {
@@ -1482,7 +1552,16 @@
       if (e.code === 'KeyR') useWhistle();
     });
 
-    function chorRound(policeIsHost) {
+    const blind = chorBox('z-index:40;inset:0;background:#000;color:#fff;align-items:center;justify-content:center;font-size:26px;font-weight:900;text-align:center;');
+    const HIDE_MEMES = {
+      police: [['👀🤣', 'Mil gaya! Jhaadi mein chhupne se attendance nahi milti.'], ['🔦😂', 'Itni kharab hiding? Pair bahar dikh raha tha!']],
+      chor: [['🫥😎', 'Seeker dhoondta reh gaya, hider gayab!'], ['🔍🐢', 'Aankhen hain ya button? Saamne hi toh tha!']]
+    };
+
+    function chorRound(policeIsHost, hide = false) {
+      hideGame = hide;
+      MODE_CONFIGS.chor.time = hide ? 110 : 60;
+      MODE_CONFIGS.chor.gateCloseSpan = hide ? 1 : 60;
       hostIsPolice = policeIsHost;
       iAmPolice = mpIsHost === policeIsHost;
       selectedMode = 'chor';
@@ -1491,11 +1570,15 @@
       chorStarting = false;
       memeCard.style.display = 'none';
       if (iAmPolice) player.position.set(-8, 0, 16);
-      frozen = iAmPolice ? 5 : 0;
+      if (hide) player.position.set(iAmPolice ? 0 : 3, 0, 42);
+      if (hide && !iAmPolice) { playerYaw = 0; camYaw = 0; }
+      frozen = iAmPolice ? (hide ? 20 : 5) : 0;
+      whistleBtn.style.display = hide ? 'none' : '';
       whistleCd = radarCd = radarTime = 0;
       remoteLabel.textContent = iAmPolice ? 'CHOR' : 'POLICE';
       powerBar.style.display = iAmPolice ? 'flex' : 'none';
-      showToast(iAmPolice ? '🚓 You are POLICE! Wait 5s, then catch the chor.' : '🏃 You are CHOR! Reach the dome. 5s head start!', 'bg-amber-600 text-white');
+      if (hide) showToast(iAmPolice ? '🙈 You are SEEKER! Wait 20s, then find your friend.' : '🤫 You are HIDER! Hide in 20s. Run toward the back campus!', 'bg-emerald-700 text-white');
+      else showToast(iAmPolice ? '🚓 You are POLICE! Wait 5s, then catch the chor.' : '🏃 You are CHOR! Reach the dome. 5s head start!', 'bg-amber-600 text-white');
     }
 
     // Only the host starts rounds; roles swap every time
@@ -1503,21 +1586,23 @@
       if (!mpConn || !mpConn.open) return showToast('Connect with a friend first!', 'bg-rose-700 text-white');
       if (!mpIsHost) return chorSend({ a: 'again' });
       hostIsPolice = !hostIsPolice;
-      chorSend({ a: 'round', police: hostIsPolice });
-      chorRound(hostIsPolice);
+      chorSend({ a: 'round', police: hostIsPolice, hide: hideGame });
+      chorRound(hostIsPolice, hideGame);
     }
 
     function chorFinish(winner, meme) {
       if (gameState !== 'playing') return;
       const iWon = (winner === 'police') === iAmPolice;
       chorStarting = true;
-      endGame(iWon, winner === 'police' ? 'Police caught the chor (or time ran out)!' : 'The chor escaped into the main building!');
+      endGame(iWon, hideGame ? (winner === 'police' ? 'The seeker found the hider!' : 'The hider stayed hidden!') : (winner === 'police' ? 'Police caught the chor (or time ran out)!' : 'The chor escaped into the main building!'));
       chorStarting = false;
       powerBar.style.display = 'none';
       radarBeam.visible = false;
       document.getElementById('end-title').textContent = iWon ? 'You Win!' : 'You Lose!';
       document.getElementById('stat-status').textContent = iWon ? 'Winner' : 'Roasted';
-      const m = CHOR_MEMES[winner][meme];
+      const list = (hideGame ? HIDE_MEMES : CHOR_MEMES)[winner];
+      const m = list[meme % list.length];
+      blind.style.display = 'none'; remoteLabel.style.visibility = '';
       memeCard.innerHTML = `<div style="font-size:72px">${m[0]}</div><div>${m[1]}</div><div style="font-size:12px;margin-top:10px">Tap to close</div>`;
       memeCard.style.display = 'block';
     }
@@ -1531,7 +1616,7 @@
     }
 
     function chorMessage(d) {
-      if (d.a === 'round') chorRound(d.police);
+      if (d.a === 'round') chorRound(d.police, d.hide);
       else if (d.a === 'again' && mpIsHost && gameState === 'ended') chorNextRound();
       else if (d.a === 'freeze' && !iAmPolice) { frozen = 2.5; showToast('🥶 Whistle! You are frozen!', 'bg-sky-600 text-white'); }
       else if (d.a === 'result') chorFinish(d.winner, d.meme);
@@ -1545,11 +1630,16 @@
       radarBeam.visible = radarTime > 0;
       radarBeam.position.set(remotePlayer.position.x, 15, remotePlayer.position.z);
       whistleBtn.textContent = whistleCd > 0 ? `📢 ${Math.ceil(whistleCd)}s` : '📢 Whistle [R]';
-      radarBtn.textContent = radarCd > 0 ? `📡 ${Math.ceil(radarCd)}s` : '📡 Radar [Q]';
-      if (!iAmPolice && timeLeft < 58 && player.position.distanceTo(remotePlayer.position) < 1.7) chorDecide('police');
+      radarBtn.textContent = radarCd > 0 ? `📡 ${Math.ceil(radarCd)}s` : (hideGame ? '🌡️ Hot/Cold [Q]' : '📡 Radar [Q]');
+      const seeking = hideGame && iAmPolice;
+      blind.style.display = seeking && frozen > 0 ? 'flex' : 'none';
+      blind.textContent = `🙈 No peeking! ${Math.ceil(frozen)}`;
+      remoteLabel.style.visibility = seeking ? 'hidden' : '';
+      if (!iAmPolice && timeLeft < TOTAL_TIME - (hideGame ? 20 : 2) && player.position.distanceTo(remotePlayer.position) < 1.7) chorDecide('police');
     }
 
-    document.getElementById('chor-btn').addEventListener('click', chorNextRound);
+    document.getElementById('chor-btn').addEventListener('click', () => { hideGame = false; chorNextRound(); });
+    document.getElementById('hide-btn').addEventListener('click', () => { hideGame = true; chorNextRound(); });
 
     const CAM_MODES = ['Follow', 'Cinematic', 'Map View', 'FPS'];
     let selectedMode = 'medium';
@@ -1597,7 +1687,7 @@
         playerVelY = 8.2;
         onGround = false;
       }
-      if (e.code === 'KeyF') fireAction();
+      if (e.code === 'KeyF' && !e.repeat) { fireCd = 0.25; fireAction(); }
       if (e.code === 'KeyE') tryInteract();
       if (e.code === 'KeyC') cycleCameraMode();
     });
@@ -1770,8 +1860,8 @@
 
     function shootBlaster() {
       if (ammo <= 0) {
-        ammo = 12;
-        showToast('🔄 Reloaded Blaster! (+12)', 'bg-amber-600 text-white');
+        ammo = 30;
+        showToast('🔄 Reloaded Blaster! (+30)', 'bg-amber-600 text-white');
         updateHUD();
         return;
       }
@@ -1881,7 +1971,7 @@
 
     function startGame(roam = false) {
       if (selectedMode === 'chor' && !chorStarting) return chorNextRound();
-      if (selectedMode !== 'chor') { powerBar.style.display = 'none'; radarBeam.visible = false; memeCard.style.display = 'none'; frozen = 0; remoteLabel.textContent = 'FRIEND'; }
+      if (selectedMode !== 'chor') { blind.style.display = 'none'; remoteLabel.style.visibility = ''; powerBar.style.display = 'none'; radarBeam.visible = false; memeCard.style.display = 'none'; frozen = 0; remoteLabel.textContent = 'FRIEND'; }
       AudioSys.init();
       const cfg = MODE_CONFIGS[selectedMode];
       const isArena = selectedMode === 'arena';
@@ -1890,7 +1980,8 @@
       gameState = roam ? 'roam' : 'playing';
       timeLeft = TOTAL_TIME;
       stamina = 100;
-      ammo = (isBihari || isArena) ? 24 : 5;
+      ammo = (isBihari || isArena) ? 30 : 5;
+      guards.forEach(g => { g.dead = false; g.mesh.rotation.x = 0; });
       score = 68; bonks = 0; gateClosed = false; speedBoostTimer = 0;
       myHp = 100; enemyHp = 100;
       if (isArena) {
@@ -1950,7 +2041,10 @@
 
     function endGame(won, reason) {
       if (selectedMode === 'chor' && !chorStarting) {
-        if (!iAmPolice) chorDecide(won ? 'chor' : 'police');
+        if (!iAmPolice) {
+          if (!hideGame) chorDecide(won ? 'chor' : 'police');
+          else if (!won) chorDecide('chor');
+        }
         return;
       }
       gameState = 'ended';
@@ -1982,10 +2076,11 @@
 
     function resolveCollisions(pos, radius = 0.55) {
       // Keep inside outer world bounds
-      pos.x = Math.max(-44, Math.min(44, pos.x));
-      pos.z = Math.max(-31, Math.min(39, pos.z));
+      pos.x = Math.max(-108, Math.min(108, pos.x));
+      pos.z = Math.max(-78, Math.min(142, pos.z));
 
       colliders.forEach(c => {
+        if (pos.y < c.y0 || pos.y > c.y1) return;
         const dx = pos.x - c.x;
         const dz = pos.z - c.z;
         const ox = c.hw + radius - Math.abs(dx);
@@ -2054,6 +2149,7 @@
 
       // Live animated camera pan on Start Screen
       if (gameState === 'menu' || gameState === 'ended') {
+        if (hud) hud.style.display = 'none';
         const panX = Math.sin(elapsed * 0.28) * 14;
         camera.position.set(panX, 8.5 + Math.sin(elapsed * 0.5) * 1.2, 39);
         camera.lookAt(0, 5.5, 12);
@@ -2100,6 +2196,7 @@
         if (iAmPolice) speed *= 1.12;
         if (frozen > 0) { speed = 0; playerVelY = Math.min(playerVelY, 0); }
       }
+      if (riding) speed = 0; // the bike moves the player instead
 
       // Project camera forward onto XZ plane and cross with world up for right strafe
       camera.getWorldDirection(camForward);
@@ -2147,10 +2244,12 @@
 
       // Jump gravity
       player.position.y += playerVelY * dt;
-      if (player.position.y > 0) {
-        playerVelY -= 20 * dt;
+      const ground = floorHeight(player.position);
+      if (onGround && playerVelY <= 0 && Math.abs(player.position.y - ground) < 0.6) player.position.y = ground;
+      if (player.position.y > ground) {
+        playerVelY -= 20 * dt; onGround = false;
       } else {
-        player.position.y = 0; playerVelY = 0; onGround = true;
+        player.position.y = ground; playerVelY = 0; onGround = true;
       }
 
       resolveCollisions(player.position);
@@ -2188,7 +2287,18 @@
         }
       }
 
+      bikeTick(dt);
+      combatTick(dt);
+      worldTick(dt);
+
+      // Shadows follow the player across the whole map
+      sunLight.position.set(player.position.x + 35, 55, player.position.z + 38);
+      sunLight.target.position.copy(player.position);
+      sunLight.target.updateMatrixWorld();
+
       // Standard Mouse-Look Orbit / FPS Camera
+      // Inside the college the camera switches to first person so walls don't block it
+      const inside = Math.abs(player.position.x) < 42 && player.position.z < -29.5;
       const cMode = CAM_MODES[camModeIdx];
       const sinY = Math.sin(camYaw), cosY = Math.cos(camYaw);
       const cosP = Math.cos(camPitch), sinP = Math.sin(camPitch);
@@ -2228,6 +2338,8 @@
         player.visible = false;
       }
 
+      indoorCamera(cMode);
+
       // Update Samosa / Bullet Projectiles
       for (let i = projectiles.length - 1; i >= 0; i--) {
         const pr = projectiles[i];
@@ -2241,16 +2353,11 @@
           const hitDist = pr.isBullet ? 2.1 : 1.8;
           if (g.mesh.position.distanceTo(pr.mesh.position) < hitDist && g.stunTimer <= 0) {
             if (pr.isBullet) {
-              g.stunTimer = 2.0;
-              g.saluteTimer = 6.5;
-              g.starsGroup.visible = true;
-              g.chasing = false;
+              knockDown(g);
               bonks++;
               score = Math.min(100, score + 4);
-              AudioSys.salute();
-              g.bubble.textContent = RESPECT_LINES[Math.floor(Math.random() * RESPECT_LINES.length)];
-              g.speechTimer = 3.5;
-              showToast('🫡 Respect! Guard saluting you Boss!', 'bg-amber-500 text-slate-900');
+              AudioSys.bonk();
+              showToast('💥 Guard down! He will respawn at the gate.', 'bg-amber-500 text-slate-900');
             } else {
               g.stunTimer = 4.2;
               g.starsGroup.visible = true;
@@ -2377,7 +2484,564 @@
       renderer.render(scene, camera);
     }
 
+    function upgradeGraphics() {
+      const canvasTex = (w, h, draw) => {
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        draw(c.getContext('2d'));
+        return new THREE.CanvasTexture(c);
+      };
+      // Gradient sky
+      scene.background = canvasTex(4, 256, g => {
+        const sky = g.createLinearGradient(0, 0, 0, 256);
+        sky.addColorStop(0, '#2f7fd6'); sky.addColorStop(0.6, '#9fd0f5'); sky.addColorStop(1, '#fde8c8');
+        g.fillStyle = sky; g.fillRect(0, 0, 4, 256);
+      });
+      // Grain on the big ground surfaces
+      const grain = canvasTex(256, 256, g => {
+        for (let x = 0; x < 256; x += 2) for (let y = 0; y < 256; y += 2) {
+          const v = 205 + Math.floor(Math.random() * 50);
+          g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, 2, 2);
+        }
+      });
+      grain.wrapS = grain.wrapT = THREE.RepeatWrapping;
+      grain.repeat.set(16, 16);
+      scene.traverse(o => {
+        if (o.isMesh && o.geometry.type === 'PlaneGeometry' && o.geometry.parameters.width >= 76 && !o.material.map) {
+          o.material.map = grain; o.material.needsUpdate = true;
+        }
+      });
+      // Clouds
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, fog: false });
+      [[-70, 52, -90], [30, 60, -110], [85, 48, 20], [-90, 55, 60], [10, 62, 130]].forEach(([x, y, z]) => {
+        [[0, 0, 7], [7, -1, 5], [-7, -1, 4.5]].forEach(([dx, dy, r]) => {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), cloudMat);
+          m.position.set(x + dx, y + dy, z); m.scale.y = 0.5; scene.add(m);
+        });
+      });
+    }
+
+    // ===== EXTENDED CAMPUS + ACTIVITIES =====
+    let ball, ballV, goals = [0, 0], cards = [], myCards = 0, palCards = 0, netT = 0, hud;
+    const FIELD = { x: 68, z1: -34, z2: 22 };
+    const online = () => mpConn && mpConn.open;
+
+    function buildExtras() {
+      const mat = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
+      function box(x, y, z, w, h, d, c, solid = false) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+        m.position.set(x, y, z); m.castShadow = h > 1; m.receiveShadow = true; scene.add(m);
+        if (solid) colliders.push({ x, z, hw: w / 2, hd: d / 2 });
+        return m;
+      }
+      // College details: brick plinth, floor bands, parapet, steps, rooftop tanks
+      [-23, 23].forEach(x => box(x, 0.6, -29, 38, 1.2, 1.1, 0x9c4a32));
+      [5.4, 9.8, 14.6].forEach(y => box(0, y, -28.9, 84.6, 0.25, 0.7, 0xc9a879));
+      for (let x = -41; x <= 41; x += 2.4) box(x, 16.9, -29, 0.7, 1.4, 0.7, 0xfaf2e4);
+      for (let i = 0; i < 3; i++) box(0, 0.05 + i * 0.03, -27.6 + i * 0.7, 9 - i, 0.1, 0.7, 0xb8b2a8);
+      [-30, -12, 12, 30].forEach(x => box(x, 17.5, -44, 3, 2.4, 3, 0x222222));
+      // Flag and lamp posts
+      box(-10, 6, -20, 0.18, 12, 0.18, 0xcccccc, true);
+      [0xff9933, 0xffffff, 0x138808].forEach((c, i) => box(-8.4, 11.6 - i * 0.6, -20, 3, 0.6, 0.06, c));
+      [-22, 22].forEach(x => [-18, 4, 30].forEach(z => {
+        box(x, 2.6, z, 0.22, 5.2, 0.22, 0x2f3b45, true);
+        box(x, 5.4, z, 0.8, 0.4, 0.8, 0xfff1a8);
+      }));
+      // West academic blocks
+      [[-70, -22, 'MECHANICAL'], [-70, 8, 'PHARMACY']].forEach(([x, z, name]) => {
+        box(x, 5, z, 22, 10, 14, 0xe8d3b0, true);
+        box(x, 10.3, z, 23, 0.6, 15, 0x8d4b32);
+        for (let y = 2.6; y < 9; y += 4) for (let dz = -5; dz <= 5; dz += 3.3) box(x + 11.1, y, z + dz, 0.2, 2, 2, 0x1f2a37);
+        const sign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.6), new THREE.MeshBasicMaterial({ map: makeSignTexture(name, '#5c2318', '#ffffff') }));
+        sign.position.set(x + 11.25, 9, z); sign.rotation.y = Math.PI / 2; scene.add(sign);
+      });
+      // East sports ground
+      box(FIELD.x, 0.03, -6, 38, 0.06, 58, 0x4f9a3c);
+      box(FIELD.x, 0.08, -6, 38, 0.02, 0.3, 0xffffff);
+      [FIELD.z1, FIELD.z2].forEach(z => {
+        [-5, 5].forEach(dx => box(FIELD.x + dx, 1.6, z, 0.3, 3.2, 0.3, 0xffffff, true));
+        box(FIELD.x, 3.2, z, 10.3, 0.3, 0.3, 0xffffff);
+      });
+      ball = new THREE.Mesh(new THREE.IcosahedronGeometry(0.6, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true }));
+      ball.position.set(FIELD.x, 0.6, -6); ball.castShadow = true; scene.add(ball);
+      ballV = new THREE.Vector3();
+      // 10 ID cards to collect across the campus
+      [[-70, 24], [68, -20], [-28, -40], [28, -44], [-30, 66], [30, 112], [0, 100], [-36, 8], [36, -10], [80, 28]].forEach(([x, z]) => {
+        const m = box(x, 1.3, z, 0.8, 1.1, 0.1, 0x2563eb);
+        cards.push(m);
+      });
+      hud = chorBox('z-index:20;right:10px;top:90px;background:rgba(15,23,42,.8);color:#fff;padding:8px 12px;border-radius:10px;font-weight:800;font-size:12px;white-space:pre;');
+    }
+
+    function takeCard(i, mine) {
+      if (!cards[i].visible) return;
+      cards[i].visible = false;
+      if (mine) myCards++; else palCards++;
+      if (cards.every(c => !c.visible)) {
+        showToast(myCards > palCards ? '🏆 You won the ID hunt!' : myCards < palCards ? '😂 Your friend won the ID hunt!' : '🤝 ID hunt draw!', 'bg-amber-600 text-white');
+        setTimeout(() => { cards.forEach(c => c.visible = true); myCards = palCards = 0; }, 5000);
+      }
+    }
+
+    function funMessage(d) {
+      if (d.bike !== undefined) palBike.visible = d.bike;
+      else if (d.race) startRace();
+      else if (d.finished) showToast(`😅 Friend finished in ${d.finished.toFixed(1)}s`, 'bg-rose-700 text-white');
+      else if (d.card !== undefined) takeCard(d.card, false);
+      else if (d.ball && !mpIsHost) { ball.position.set(d.ball[0], 0.6, d.ball[1]); goals = d.goals; }
+    }
+
+    function worldTick(dt) {
+      const show = selectedMode !== 'chor';
+      cards.forEach((c, i) => {
+        c.rotation.y += dt * 2;
+        if (show && c.visible && Math.hypot(player.position.x - c.position.x, player.position.z - c.position.z) < 1.4) {
+          takeCard(i, true);
+          if (online()) mpConn.send({ type: 'fun', card: i });
+        }
+      });
+      // Football: the host (or a solo player) runs the ball physics
+      if (!online() || mpIsHost) {
+        const kickers = online() ? [player, remotePlayer] : [player];
+        kickers.forEach(k => {
+          const dx = ball.position.x - k.position.x, dz = ball.position.z - k.position.z, d = Math.hypot(dx, dz);
+          if (d < 1.4 && d > 0.01) ballV.set(dx / d * 16, 0, dz / d * 16);
+        });
+        ball.position.addScaledVector(ballV, dt);
+        ballV.multiplyScalar(Math.pow(0.35, dt));
+        const p = ball.position;
+        const scored = Math.abs(p.x - FIELD.x) < 5 ? (p.z < FIELD.z1 ? 0 : p.z > FIELD.z2 ? 1 : -1) : -1;
+        if (scored >= 0) {
+          goals[scored]++;
+          showToast('⚽ GOAL!', 'bg-emerald-700 text-white');
+          p.set(FIELD.x, 0.6, -6); ballV.set(0, 0, 0);
+        }
+        if (p.x < 50 || p.x > 86) { ballV.x *= -0.8; p.x = Math.max(50, Math.min(86, p.x)); }
+        if (p.z < FIELD.z1 || p.z > FIELD.z2) { ballV.z *= -0.8; p.z = Math.max(FIELD.z1, Math.min(FIELD.z2, p.z)); }
+        netT += dt;
+        if (online() && netT > 0.08) { netT = 0; mpConn.send({ type: 'fun', ball: [p.x, p.z], goals }); }
+      }
+      ball.rotation.x += dt * 3;
+      hud.style.display = show ? 'block' : 'none';
+      hud.textContent = `🪪 ID cards  You ${myCards} : ${palCards} Friend\n⚽ North goal ${goals[0]} : ${goals[1]} South goal`;
+    }
+
+    // ===== ANIME STYLE: cel shading, ink outlines, anime faces, sakura =====
+    function animeStyle() {
+      const c = document.createElement('canvas'); c.width = 4; c.height = 1;
+      const g = c.getContext('2d');
+      ['#777', '#aaa', '#eee', '#fff'].forEach((col, i) => { g.fillStyle = col; g.fillRect(i, 0, 1, 1); });
+      const steps = new THREE.CanvasTexture(c);
+      steps.minFilter = steps.magFilter = THREE.NearestFilter;
+      steps.generateMipmaps = false;
+
+      renderer.toneMapping = THREE.NoToneMapping;
+      hemiLight.intensity = 0.65;
+      sunLight.intensity = 0.7;
+
+      const cache = new Map();
+      const toon = m => {
+        if (!m || !m.isMeshStandardMaterial) return m;
+        if (!cache.has(m.uuid)) {
+          const color = m.color.clone(), hsl = {};
+          color.getHSL(hsl);
+          color.setHSL(hsl.h, Math.min(1, hsl.s * 1.25), hsl.l);
+          cache.set(m.uuid, new THREE.MeshToonMaterial({ color, map: m.map, gradientMap: steps, transparent: m.transparent, opacity: m.opacity, side: m.side, emissive: m.emissive, emissiveIntensity: m.emissiveIntensity }));
+        }
+        return cache.get(m.uuid);
+      };
+      const meshes = [];
+      scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+      meshes.forEach(o => { o.material = Array.isArray(o.material) ? o.material.map(toon) : toon(o.material); });
+
+      const ink = new THREE.MeshBasicMaterial({ color: 0x1a1425, side: THREE.BackSide });
+      const basic = color => new THREE.MeshBasicMaterial({ color });
+      const outline = (m, s) => { const o = new THREE.Mesh(m.geometry, ink); o.scale.setScalar(s); m.add(o); };
+
+      // Characters: players and guards
+      [player, remotePlayer, ...guards.map(q => q.mesh)].forEach(root => {
+        const parts = [];
+        root.traverse(o => { if (o.isMesh && o.material.isMeshToonMaterial) parts.push(o); });
+        parts.forEach(o => {
+          const p = o.geometry.parameters || {};
+          const isHead = o.geometry.type === 'SphereGeometry' && p.radius >= 0.27 && p.radius <= 0.45 && o.position.y >= 1.7;
+          if (!isHead) outline(o, 1.09);
+          if (p.width === 0.26 && p.height === 0.06) o.position.z = 0.45; // guard moustache sits on the face
+          if (o.geometry.type !== 'SphereGeometry' || p.radius < 0.27 || p.radius > 0.45 || o.position.y < 1.7) return;
+          o.scale.multiplyScalar(1.3);
+          if ((p.thetaLength || Math.PI) < 3) { o.rotation.x = -0.4; return; } // hair cap
+          const r = p.radius;
+          [-1, 1].forEach(side => {
+            const eye = new THREE.Group();
+            eye.position.set(side * r * 0.36, -r * 0.05, r * 0.93);
+            [[0.23, 0xffffff, 0, 0], [0.16, 0x2b4fd8, 0, 0.02], [0.08, 0x0b0b14, 0, 0.035], [0.05, 0xffffff, 0.05, 0.05]].forEach(([size, col, dx, dz]) => {
+              const d = new THREE.Mesh(new THREE.SphereGeometry(r * size, 10, 8), basic(col));
+              d.scale.set(1, 1.35, 0.35);
+              d.position.set(dx * r, dx * r * 1.6, dz);
+              eye.add(d);
+            });
+            o.add(eye);
+          });
+        });
+      });
+
+      // Ink edges on buildings, walls and buses
+      const line = new THREE.LineBasicMaterial({ color: 0x3b2a3f });
+      meshes.forEach(o => {
+        const p = o.geometry.parameters;
+        if (o.geometry.type === 'BoxGeometry' && Math.max(p.width, p.height, p.depth) >= 2.4 && p.height > 0.5)
+          o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry), line));
+      });
+
+      // Falling sakura petals around the player
+      const n = 450, pos = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) pos.set([Math.random() * 60 - 30, Math.random() * 16, Math.random() * 60 - 30], i * 3);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      const petals = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xff9ecb, size: 0.22 }));
+      petals.frustumCulled = false;
+      scene.add(petals);
+      (function fall() {
+        requestAnimationFrame(fall);
+        for (let i = 0; i < n; i++) {
+          pos[i * 3] += 0.008;
+          pos[i * 3 + 1] -= 0.02;
+          if (pos[i * 3 + 1] < 0) pos[i * 3 + 1] = 16;
+          if (pos[i * 3] > 30) pos[i * 3] = -30;
+        }
+        geo.attributes.position.needsUpdate = true;
+        petals.position.set(player.position.x, 0, player.position.z);
+        petals.visible = !(player.position.z < -29.5 && Math.abs(player.position.x) < 42);
+      })();
+    }
+
+    // ===== TWO-FLOOR INTERIOR + STRONG GUARDS =====
+    const blockers = [], camRay = new THREE.Raycaster();
+    const STAIR = { x1: 8, x2: 13, z1: -48, z2: -34, h: 7 };
+
+    function buildInterior() {
+      const mats = {};
+      const mat = c => mats[c] || (mats[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 }));
+      function box(x, y, z, w, h, d, c, y0, y1) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c));
+        m.position.set(x, y, z); m.receiveShadow = true; scene.add(m);
+        if (y0 !== undefined) colliders.push({ x, z, hw: w / 2, hd: d / 2, y0, y1 });
+        return m;
+      }
+      // Ground furniture only blocks the ground floor
+      colliders.forEach(c => { if (c.z < -30 && c.z > -52 && Math.abs(c.x) < 41 && c.hw < 10) c.y1 = 6; });
+      // First floor slab with a stair opening
+      box(-17, 7.0, -41.25, 50, 0.3, 23, 0xd8c3a0);
+      box(27.5, 7.0, -41.25, 29, 0.3, 23, 0xd8c3a0);
+      box(10.5, 7.0, -50.9, 5, 0.3, 4.2, 0xd8c3a0);
+      box(10.5, 7.0, -31.4, 5, 0.3, 4.2, 0xd8c3a0);
+      box(0, 14.2, -41.25, 83, 0.2, 23, 0xf5f1e8);
+      // Stairs and railings
+      for (let i = 0; i < 20; i++) box(10.5, (i + 1) * 0.175, -34.35 - i * 0.7, 4.8, 0.35, 0.72, 0x8b5a2b);
+      [8, 13].forEach(x => { box(x, 8.2, -41, 0.2, 0.15, 14, 0x333333); colliders.push({ x, z: -41, hw: 0.2, hd: 7 }); });
+      box(10.5, 7.9, -34, 5, 1.5, 0.2, 0x555555, 6, 20);
+      colliders.push({ x: 10.5, z: -48.2, hw: 2.5, hd: 0.2, y1: 5 });
+      const sign = (text, x, y, z) => {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(7, 1.4), new THREE.MeshBasicMaterial({ map: makeSignTexture(text, '#14432a', '#ffffff', 512, 100, 'bold 40px sans-serif') }));
+        m.position.set(x, y, z); scene.add(m);
+      };
+      // Upstairs classrooms and labs
+      [-28, -14, 14, 28].forEach(x => [-49, -33.5].forEach(z => box(x, 10.6, z, 0.5, 6.9, 8, 0xdcc39e, 6, 20)));
+      [['CLASS CS-201', -35, false], ['ECE-202', -21, false], ['SEMINAR HALL', 0, false], ['COMPUTER LAB', 21, true], ['PHYSICS LAB', 35, false]].forEach(([name, cx, lab]) => {
+        sign(name, cx, 12.2, -52.4);
+        box(cx, 10, -52.45, 7, 2.6, 0.1, 0x14432a);
+        box(cx, 8, -49.5, 3, 1.6, 1, 0x5b3a29, 6, 20);
+        [-4, 0, 4].forEach(dx => [-44, -40, -36].forEach(z => {
+          if (cx === 0 && dx === 4) return;
+          const x = cx + dx;
+          box(x, 8.1, z, 2.4, 0.15, 1, 0x8b5a2b, 6, 20);
+          box(x, 7.6, z, 0.15, 0.9, 0.8, 0x333333);
+          box(x, 7.7, z + 1, 1.8, 0.15, 0.6, 0x2563eb);
+          if (lab) box(x, 8.6, z - 0.2, 0.9, 0.7, 0.1, 0x111827);
+        }));
+      });
+      // Lights, fans, windows and notice boards on both floors
+      [0, 7].forEach(base => {
+        [-35, -21, -4, 21, 35].forEach(x => {
+          box(x, base + 6.6, -41, 3, 0.1, 0.5, 0xffffee);
+          box(x, base + 6.2, -37, 2.6, 0.06, 0.3, 0x6b7280);
+          box(x, base + 6.2, -37, 0.3, 0.06, 2.6, 0x6b7280);
+          box(x - 5, base + 3.6, -52.5, 2.2, 2.2, 0.1, 0x7dd3fc);
+          box(x - 5, base + 3.6, -30, 2.2, 2.2, 0.1, 0x7dd3fc);
+          box(x + 5, base + 3.4, -30, 2.6, 1.6, 0.1, 0xa16207);
+        });
+      });
+      scene.traverse(o => {
+        if (!o.isMesh || o.geometry.type !== 'BoxGeometry') return;
+        const p = o.geometry.parameters;
+        if (o.position.z > -54 && o.position.z < -28.5 && Math.abs(o.position.x) < 43 && Math.max(p.width, p.height, p.depth) >= 6) blockers.push(o);
+      });
+    }
+
+    const isInside = p => Math.abs(p.x) < 42 && p.z < -29.5 && p.z > -53;
+    function floorHeight(p) {
+      if (!isInside(p)) return 0;
+      if (p.x > STAIR.x1 && p.x < STAIR.x2 && p.z > STAIR.z1 && p.z < STAIR.z2) {
+        const ramp = (STAIR.z2 - p.z) / (STAIR.z2 - STAIR.z1) * STAIR.h;
+        return p.y >= ramp - 1.6 ? ramp + 0.15 : 0;
+      }
+      return p.y > 5.8 ? 7.15 : 0;
+    }
+
+    // Keeps the chosen camera angle usable indoors
+    function indoorCamera(mode) {
+      const inside = isInside(player.position), top = inside && mode === 'Map View';
+      blockers.forEach(b => { b.visible = !(top && b.position.y > player.position.y + 3); });
+      if (!inside || mode === 'FPS') return;
+      const head = player.position.clone(); head.y += 2;
+      if (top) { camera.position.set(head.x, head.y + 16, head.z + 7); camera.lookAt(head); return; }
+      const sin = Math.sin(camYaw), cos = Math.cos(camYaw), far = mode === 'Follow' ? 7 : 5;
+      const want = new THREE.Vector3(head.x - sin * far, head.y + 0.6 + Math.max(0, Math.sin(camPitch)) * 3, head.z - cos * far);
+      const dir = want.clone().sub(head), len = dir.length();
+      camRay.set(head, dir.normalize()); camRay.far = len;
+      const hit = camRay.intersectObjects(blockers, false)[0];
+      camera.position.copy(head).addScaledVector(dir, hit ? Math.max(0.4, hit.distance - 0.4) : len);
+      camera.lookAt(head);
+    }
+
+    function buildStrongGuards() {
+      [[-15, 2, [[-15, 2], [-30, 2], [-30, 20]]], [15, 2, [[15, 2], [30, 2], [30, 20]]], [0, -22, [[-20, -22], [20, -22]]]]
+        .forEach(a => guards.push(createGuard(...a)));
+      // [shirt, headgear, has helmet]
+      const looks = [[0x111111, 0x000000, true], [0x9a7b4f, 0x6b4f2a, false], [0x991b1b, 0x450a0a, false], [0x3f6212, 0x1a2e05, true], [0x581c87, 0x111111, false], [0x0f2a4a, 0x020617, true]];
+      guards.forEach((q, i) => {
+        const [shirt, hat, helmet] = looks[i % looks.length], g = q.mesh;
+        g.traverse(o => {
+          if (!o.isMesh || !o.material.color) return;
+          const c = o.material.color.getHex();
+          if (c === 0x1d4ed8) o.material.color.setHex(shirt);
+          if (c === 0x1e3a8a) o.material.color.setHex(hat);
+        });
+        const add = (geo, color, x, y, z) => {
+          const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color }));
+          m.position.set(x, y, z); m.castShadow = true; g.add(m);
+        };
+        [-0.56, 0.56].forEach(x => {
+          add(new THREE.BoxGeometry(0.34, 0.24, 0.46), hat, x, 1.85, 0);   // shoulder armour
+          add(new THREE.BoxGeometry(0.24, 0.9, 0.28), shirt, x, 1.3, 0);   // thick arms
+        });
+        add(new THREE.BoxGeometry(0.9, 0.62, 0.58), 0x1f2937, 0, 1.45, 0);   // vest
+        add(new THREE.BoxGeometry(0.9, 0.12, 0.6), 0xfacc15, 0, 0.98, 0);    // belt
+        add(new THREE.CylinderGeometry(0.06, 0.06, 1, 8), 0x3b2414, 0.72, 0.8, 0.15); // lathi
+        if (helmet) add(new THREE.SphereGeometry(0.37, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), hat, 0, 2.3, 0);
+        g.scale.set(1.25, 1.2, 1.25);
+      });
+    }
+
+    // ===== BULLET BIKE RACE TRACK =====
+    const LAPS = 2, GATES = [[0, -70], [-100, 30], [0, 134], [100, 30]];
+    let riding = false, bikeSpeed = 0, myBike, palBike, race = null, marker, raceHud;
+
+    function makeBike(color) {
+      const g = new THREE.Group();
+      const add = (geo, c, x, y, z, rx = 0, ry = 0) => {
+        const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color: c }));
+        m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.castShadow = true; g.add(m); return m;
+      };
+      [-0.95, 0.95].forEach(z => {
+        add(new THREE.TorusGeometry(0.42, 0.13, 10, 22), 0x111111, 0, 0.55, z, 0, Math.PI / 2);
+        add(new THREE.CylinderGeometry(0.14, 0.14, 0.22, 10), 0xd1d5db, 0, 0.55, z).rotation.z = Math.PI / 2;
+        add(new THREE.BoxGeometry(0.4, 0.08, 0.75), color, 0, 1.1, z);          // mudguard
+      });
+      add(new THREE.SphereGeometry(0.36, 14, 10), color, 0, 1.12, 0.25).scale.set(0.9, 0.8, 1.5); // tank
+      add(new THREE.BoxGeometry(0.42, 0.16, 0.85), 0x3b2414, 0, 1.08, -0.45);   // seat
+      add(new THREE.BoxGeometry(0.4, 0.42, 0.6), 0x6b7280, 0, 0.62, 0);         // engine
+      add(new THREE.CylinderGeometry(0.08, 0.11, 1.5, 10), 0xe5e7eb, 0.3, 0.45, -0.55, Math.PI / 2);
+      add(new THREE.CylinderGeometry(0.06, 0.06, 1.1, 8), 0xe5e7eb, 0, 1.0, 0.82, -0.45);
+      add(new THREE.BoxGeometry(1.1, 0.08, 0.08), 0x111111, 0, 1.55, 0.62);     // handlebar
+      add(new THREE.SphereGeometry(0.17, 12, 8), 0xfff7c2, 0, 1.33, 0.92);      // headlight
+      g.visible = false;
+      return g;
+    }
+
+    function buildTrack() {
+      const flat = (x, z, w, d, color, y) => {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), new THREE.MeshToonMaterial({ color }));
+        m.position.set(x, y, z); m.receiveShadow = true; scene.add(m);
+      };
+      flat(0, 30, 250, 240, 0x5f9e45, -0.06);                  // wider ground
+      [-70, 134].forEach(z => {
+        flat(0, z, 214, 14, 0x374151, 0.02);
+        [-7, 7].forEach(o => flat(0, z + o, 214, 0.5, 0xffffff, 0.04));
+        for (let x = -92; x <= 92; x += 8) flat(x, z, 3, 0.3, 0xfacc15, 0.05);
+      });
+      [-100, 100].forEach(x => {
+        flat(x, 32, 14, 218, 0x374151, 0.03);
+        for (let z = -62; z <= 126; z += 8) flat(x, z, 0.3, 3, 0xfacc15, 0.06);
+      });
+      for (let i = 0; i < 14; i++) flat(93.5 + i, 30 + (i % 2) * 0.9, 1, 0.9, 0xffffff, 0.07); // start line
+      marker = new THREE.Mesh(new THREE.TorusGeometry(6, 0.3, 8, 32), new THREE.MeshBasicMaterial({ color: 0x22d3ee }));
+      marker.visible = false; scene.add(marker);
+      myBike = makeBike(0x111827); player.add(myBike);
+      palBike = makeBike(0x991b1b); remotePlayer.add(palBike);
+      raceHud = chorBox('z-index:30;left:50%;top:80px;transform:translateX(-50%);background:rgba(15,23,42,.85);color:#fff;padding:8px 16px;border-radius:12px;font-weight:900;white-space:nowrap;');
+      const btn = document.createElement('button');
+      btn.textContent = '🏍️ Bike [B]';
+      btn.style.cssText = 'position:fixed;right:10px;top:150px;z-index:25;display:none;background:#111827;color:#fff;font-weight:800;padding:10px 14px;border-radius:12px;';
+      btn.onclick = () => { btn.blur(); setBike(!riding); };
+      btn.id = 'bike-btn'; document.body.appendChild(btn);
+      window.addEventListener('keydown', e => { if (e.code === 'KeyB' && !e.repeat && gameState === 'roam') setBike(!riding); });
+    }
+
+    function setBike(on) {
+      if (riding === on) return;
+      riding = on; bikeSpeed = 0; myBike.visible = on; lean = steer = 0;
+      if (!on) { player.rotation.z = 0; camera.fov = 58; camera.updateProjectionMatrix(); engineSound(0); }
+      if (online()) mpConn.send({ type: 'fun', bike: on });
+    }
+
+    function startRace() {
+      player.position.set(!online() || mpIsHost ? 97 : 103, 0, 34);
+      playerYaw = camYaw = Math.PI;
+      setBike(false); setBike(true);
+      race = { wait: 3, time: 0, gate: 0 };
+    }
+
+    function hostRace() {
+      if (online() && !mpIsHost) return showToast('Only the host can start the race.');
+      selectedMode = 'easy';
+      startGame(true);
+      if (online()) mpConn.send({ type: 'fun', race: true });
+      startRace();
+    }
+
+    function bikeTick(dt) {
+      const roam = gameState === 'roam' && selectedMode !== 'chor';
+      document.getElementById('bike-btn').style.display = roam ? 'block' : 'none';
+      if (!roam) { setBike(false); race = null; }
+      marker.visible = !!race;
+      raceHud.style.display = race ? 'block' : 'none';
+      let locked = false;
+      if (race) {
+        race.wait -= dt;
+        locked = race.wait > 0;
+        if (!locked) race.time += dt;
+        const [gx, gz] = GATES[race.gate % 4];
+        marker.position.set(gx, 4, gz);
+        marker.rotation.y = gx && Math.abs(gx) === 100 ? 0 : Math.PI / 2;
+        if (riding && Math.hypot(player.position.x - gx, player.position.z - gz) < 12) race.gate++;
+        const lap = Math.min(LAPS, Math.floor(race.gate / 4) + 1);
+        raceHud.textContent = locked ? `Ready... ${Math.ceil(race.wait)}` : `🏁 Lap ${lap}/${LAPS}  ⏱ ${race.time.toFixed(1)}s`;
+        if (race.gate >= LAPS * 4) {
+          showToast(`🏆 You finished in ${race.time.toFixed(1)}s!`, 'bg-amber-600 text-white');
+          if (online()) mpConn.send({ type: 'fun', finished: race.time });
+          race = null;
+        }
+      }
+      if (!riding) return;
+      const gas = keys['KeyW'] || keys['ArrowUp'], brake = keys['KeyS'] || keys['ArrowDown'], drift = keys['Space'];
+      const turn = (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) - (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0);
+      const top = keys['ShiftLeft'] || keys['ShiftRight'] ? 40 : 32;
+      const v = Math.abs(bikeSpeed);
+      // Engine pull fades near top speed; wind drag and rolling friction always act
+      let accel = -Math.sign(bikeSpeed) * (v > 0.3 ? 1.5 : 0) - 0.004 * bikeSpeed * v;
+      if (gas) accel += 19 * Math.max(0, 1 - Math.pow(Math.max(0, bikeSpeed) / top, 2));
+      if (brake) accel += bikeSpeed > 0.5 ? -26 : -5;
+      if (drift) accel -= Math.sign(bikeSpeed) * 12;
+      bikeSpeed = locked ? 0 : Math.max(-5, bikeSpeed + accel * dt);
+      if (!gas && !brake && v < 0.3) bikeSpeed = 0;
+      // Handlebar eases in; turns get wider as speed rises
+      steer += (turn - steer) * Math.min(1, dt * 6);
+      const yawRate = steer * Math.min(1, v / 7) * (2.3 / (1 + v / 22)) * (drift ? 1.6 : 1);
+      playerYaw += yawRate * dt * Math.sign(bikeSpeed);
+      lean += (Math.max(-0.6, Math.min(0.6, yawRate * bikeSpeed / 30)) - lean) * Math.min(1, dt * 7);
+      player.rotation.z = -lean;
+      playerVelY = Math.min(0, playerVelY);
+      camera.fov = 58 + Math.min(16, v * 0.45); camera.updateProjectionMatrix();
+      const gear = Math.min(5, 1 + Math.floor(v / 7)), rpm = gear === 5 ? Math.min(1, (v - 28) / 14 + 0.5) : (v % 7) / 7;
+      engineSound(Math.max(0, rpm));
+      raceHud.style.display = 'block';
+      raceHud.textContent = (race ? raceHud.textContent.split(' | ')[0] + ' | ' : '') + `${Math.round(v * 3.6)} km/h  Gear ${bikeSpeed < 0 ? 'R' : gear}`;
+      const nx = player.position.x + Math.sin(playerYaw) * bikeSpeed * dt;
+      const nz = player.position.z + Math.cos(playerYaw) * bikeSpeed * dt;
+      player.position.x = nx; player.position.z = nz;
+      resolveCollisions(player.position);
+      if (Math.hypot(player.position.x - nx, player.position.z - nz) > 0.05) bikeSpeed *= 0.5; // crash slows you
+      player.rotation.y = playerYaw;
+      let diff = Math.atan2(Math.sin(playerYaw - camYaw), Math.cos(playerYaw - camYaw));
+      camYaw += diff * Math.min(1, dt * 5);
+    }
+
+    // ===== AK-47, GUARD KNOCKDOWN, ENGINE SOUND =====
+    let fireHeld = false, fireCd = 0, lean = 0, steer = 0, engine = null;
+
+    function buildAK(character) {
+      const arm = character.userData.gunArm, flash = character.userData.muzzleFlash;
+      arm.children.forEach(c => { if (c !== flash) c.visible = false; });
+      const add = (geo, color, y, z, rx = 0, x = 0) => {
+        const m = new THREE.Mesh(geo, new THREE.MeshToonMaterial({ color }));
+        m.position.set(x, y, z); m.rotation.x = rx; m.castShadow = true; arm.add(m);
+      };
+      const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), C = (r, l) => new THREE.CylinderGeometry(r, r, l, 10);
+      const wood = 0x8a4b22, steel = 0x2b2f36, dark = 0x14161a;
+      add(B(0.14, 0.14, 0.34), 0xc88d63, -0.06, 0.12);        // hand
+      add(B(0.1, 0.18, 0.5), wood, -0.02, -0.02, -0.16);      // stock
+      add(B(0.12, 0.18, 0.6), steel, 0.06, 0.5);              // receiver
+      add(B(0.08, 0.24, 0.1), dark, -0.11, 0.34, 0.35);       // grip
+      [[-0.1, 0.63, -0.15], [-0.24, 0.67, -0.4], [-0.36, 0.74, -0.65]].forEach(([y, z, r]) => add(B(0.09, 0.17, 0.15), dark, y, z, r)); // curved magazine
+      add(B(0.13, 0.13, 0.36), wood, 0.05, 0.98);             // handguard
+      add(C(0.028, 0.34), steel, 0.14, 0.98, Math.PI / 2);    // gas tube
+      add(C(0.033, 0.55), dark, 0.07, 1.42, Math.PI / 2);     // barrel
+      add(B(0.03, 0.14, 0.04), dark, 0.15, 1.62);             // front sight
+      add(B(0.07, 0.05, 0.06), dark, 0.18, 0.68);             // rear sight
+      flash.position.set(0, 0.07, 1.78);
+    }
+
+    function knockDown(g) {
+      g.dead = true; g.stunTimer = 4; g.saluteTimer = 0; g.speechTimer = 0;
+      g.chasing = false; g.starsGroup.visible = false; g.bubble.classList.add('hidden');
+    }
+
+    function combatTick(dt) {
+      fireCd -= dt;
+      const armed = selectedMode === 'bihari' || selectedMode === 'arena';
+      if (fireHeld && armed && !riding && fireCd <= 0) {
+        fireCd = 0.11;
+        shootBlaster();
+        camPitch = Math.max(-0.35, camPitch - 0.006); // recoil
+      }
+      guards.forEach((g, i) => {
+        if (!g.dead) return;
+        g.mesh.rotation.x = Math.max(-Math.PI / 2, g.mesh.rotation.x - dt * 6); // fall over
+        g.mesh.position.y = 0.2;
+        if (g.stunTimer > 0) return;
+        g.dead = false; g.ptIdx = 0;
+        g.mesh.rotation.x = 0;
+        g.mesh.position.set((i % 2 ? 1 : -1) * (3 + i), 0, 13);  // respawn at the gate
+        showToast('👮 A guard is back at the gate!');
+      });
+    }
+
+    function engineSound(rpm) {
+      if (!engine && riding && AudioSys.muted !== true) {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator(), gain = ctx.createGain(), filter = ctx.createBiquadFilter();
+        osc.type = 'sawtooth'; filter.type = 'lowpass'; filter.frequency.value = 420;
+        osc.connect(filter); filter.connect(gain); gain.connect(ctx.destination); osc.start();
+        engine = { ctx, osc, gain };
+      }
+      if (!engine) return;
+      engine.osc.frequency.value = 38 + rpm * 85;
+      engine.gain.gain.value = riding && !AudioSys.muted ? 0.06 + rpm * 0.06 : 0;
+    }
+
     window.onload = function () {
+      buildExtras();
+      upgradeGraphics();
+      buildInterior();
+      buildStrongGuards();
+      animeStyle();
+      buildTrack();
+      buildAK(player); buildAK(remotePlayer);
+      player.rotation.order = 'YXZ';
+      window.addEventListener('keydown', e => { if (e.code === 'KeyF' && (gameState === 'playing' || gameState === 'roam')) fireHeld = true; });
+      window.addEventListener('keyup', e => { if (e.code === 'KeyF') fireHeld = false; });
+      window.addEventListener('blur', () => { fireHeld = false; });
+      document.getElementById('race-btn').addEventListener('click', hostRace);
       animate();
     };
   </script>
